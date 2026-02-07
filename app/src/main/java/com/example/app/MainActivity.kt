@@ -10,6 +10,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import android.util.Log
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,19 +28,17 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun LoginScreen() {
-    //Creates variables for email,password, and error
+fun LoginScreen(vm: AuthViewModel = viewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
+        modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("Login")
+        Text("ReExamine")
 
         Spacer(Modifier.height(12.dp))
 
@@ -52,28 +55,39 @@ fun LoginScreen() {
             value = password,
             onValueChange = { password = it },
             label = { Text("Password") },
-            visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
 
-        if (error != null) {
-            Text(error!!, color = MaterialTheme.colorScheme.error)
+        state.error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
             Spacer(Modifier.height(8.dp))
         }
 
-        Button(
-            onClick = {
-                error = when {
-                    email.isBlank() -> "Email can't be empty"
-                    password.length < 6 -> "Password must be 6+ characters"
-                    else -> null
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Login")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = { vm.signIn(email, password) },
+                enabled = !state.loading,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (state.loading) "..." else "Sign In")
+            }
+
+            OutlinedButton(
+                onClick = { vm.signUp(email, password) },
+                enabled = !state.loading,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Sign Up")
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        state.user?.let { user ->
+            Text("Logged in: ${user.email}")
+            Text("Role: ${user.role}")
         }
     }
 }
