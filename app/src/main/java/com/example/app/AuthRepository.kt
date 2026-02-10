@@ -1,5 +1,6 @@
 package com.example.app
 
+
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -28,6 +29,11 @@ class AuthRepository(
         ensureUserDoc(uid, email)
         return getUserProfile(uid)
     }
+
+    fun signOut() {
+        auth.signOut()
+    }
+
 
     private suspend fun ensureUserDoc(uid: String, email: String) {
         val ref = db.collection("users").document(uid)

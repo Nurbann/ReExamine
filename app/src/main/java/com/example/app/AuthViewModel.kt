@@ -42,4 +42,8 @@ class AuthViewModel(
             }
         }
     }
+    fun signOut() {
+        repo.signOut()
+        _state.value = AuthUiState()
+    }
 }
