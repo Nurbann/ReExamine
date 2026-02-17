@@ -8,7 +8,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -23,11 +26,14 @@ fun LoginScreen(vm: AuthViewModel = viewModel()) {
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("ReExamine")
+        Text("ReExamine", //main text on the login screen
+            fontSize = 32.sp,
+            fontWeight = FontWeight.Bold
+        )
 
         Spacer(Modifier.height(12.dp))
 
-        OutlinedTextField(
+        OutlinedTextField( //text field for email
             value = email,
             onValueChange = { email = it },
             label = { Text("Email") },
@@ -36,7 +42,7 @@ fun LoginScreen(vm: AuthViewModel = viewModel()) {
 
         Spacer(Modifier.height(12.dp))
 
-        OutlinedTextField(
+        OutlinedTextField( //text field for password
             value = password,
             onValueChange = { password = it },
             label = { Text("Password") },
@@ -51,7 +57,7 @@ fun LoginScreen(vm: AuthViewModel = viewModel()) {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
+            Button( //sign-in button
                 onClick = { vm.signIn(email, password) },
                 enabled = !state.loading,
                 modifier = Modifier.weight(1f)
@@ -59,7 +65,7 @@ fun LoginScreen(vm: AuthViewModel = viewModel()) {
                 Text(if (state.loading) "..." else "Sign In")
             }
 
-            OutlinedButton(
+            OutlinedButton( //sign-up button
                 onClick = { vm.signUp(email, password) },
                 enabled = !state.loading,
                 modifier = Modifier.weight(1f)
@@ -75,4 +81,10 @@ fun LoginScreen(vm: AuthViewModel = viewModel()) {
             Text("Role: ${user.role}")
         }
     }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun LoginScreenPreview() {
+    LoginScreen()
 }
