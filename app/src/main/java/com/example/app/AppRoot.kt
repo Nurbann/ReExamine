@@ -1,5 +1,7 @@
 package com.example.app
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -7,6 +9,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.*
+import androidx.compose.ui.Modifier
 
 @Composable
 fun AppRoot(vm: AuthViewModel = viewModel()) {
@@ -19,16 +28,70 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                 onNavigateToLogin = { currentScreen = "login" },
                 onNavigateToSignUp = { currentScreen = "signup" }
             )
+
             "login" -> LoginScreen(onNavigateToSignUp = { currentScreen = "signup" })
             "signup" -> SignupScreen(onNavigateToLogin = { currentScreen = "login" })
         }
     } else {
-        DashboardScreen(
-            user = state.user,
-            onSignOut = { 
-                vm.signOut()
-                currentScreen = "welcome"
+
+        var selectedTab by remember { mutableStateOf("home") }
+        /*Uses built in scaffold function in jetpack compose to build bottom nav bar
+        (https://developer.android.com/develop/ui/compose/components/scaffold)
+         */
+
+        Scaffold(
+            bottomBar = {
+                NavigationBar {
+
+                    NavigationBarItem(
+                        selected = selectedTab == "home",
+                        onClick = { selectedTab = "home" },
+                        icon = { Icon(Icons.Default.Home, null) },
+                        label = { Text("Home") }
+                    )
+
+                    NavigationBarItem(
+                        selected = selectedTab == "schedule",
+                        onClick = { selectedTab = "schedule" },
+                        icon = { Icon(Icons.Default.DateRange, null) },
+                        label = { Text("Schedule") }
+                    )
+
+                    NavigationBarItem(
+                        selected = selectedTab == "messages",
+                        onClick = { selectedTab = "messages" },
+                        icon = { Icon(Icons.Default.ChatBubbleOutline, null) },
+                        label = { Text("Messages") }
+                    )
+
+                    NavigationBarItem(
+                        selected = selectedTab == "profile",
+                        onClick = { selectedTab = "profile" },
+                        icon = { Icon(Icons.Default.Person, null) },
+                        label = { Text("Profile") }
+                    )
+                }
             }
-        )
+        ) { padding ->
+
+            Box(Modifier.padding(padding)) {
+                when (selectedTab) {
+
+                    "home" -> DashboardScreen(
+                        user = state.user,
+                        onSignOut = {
+                            vm.signOut()
+                            currentScreen = "welcome"
+                        }
+                    )
+
+                    "schedule" -> ScheduleScreen()
+
+                    "messages" -> MessageScreen()
+
+                    "profile" -> ProfileScreen()
+                }
+            }
+        }
     }
 }
