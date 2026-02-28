@@ -29,19 +29,22 @@ fun WelcomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
+        //verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+
+        Spacer(Modifier.height(250.dp))
+
         Image(
             painter = painterResource(id = R.drawable.reexamine_logo),
-            contentDescription = "Logo"
+            contentDescription = "Logo",
         )
 
         Text("ReExamine", //main text on the welcome screen
             fontSize = 32.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
         )
-        Spacer(Modifier.height(50.dp))
+        Spacer(Modifier.height(175.dp))
         Button( //login button
             onClick = onNavigateToLogin,
             modifier = Modifier.fillMaxWidth()
