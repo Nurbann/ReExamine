@@ -56,7 +56,7 @@ fun SignupScreenContent(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
+        Text( //main text on the signup screen
             "Create Account",
             fontSize = 32.sp,
             fontWeight = FontWeight.Bold
@@ -64,7 +64,7 @@ fun SignupScreenContent(
 
         Spacer(Modifier.height(12.dp))
 
-        OutlinedTextField(
+        OutlinedTextField( //text field for email
             value = email,
             onValueChange = { email = it },
             label = { Text("Email") },
@@ -73,7 +73,7 @@ fun SignupScreenContent(
 
         Spacer(Modifier.height(12.dp))
 
-        OutlinedTextField(
+        OutlinedTextField( //text field for password
             value = password,
             onValueChange = { password = it },
             label = { Text("Password") },
@@ -87,7 +87,7 @@ fun SignupScreenContent(
             Spacer(Modifier.height(8.dp))
         }
 
-        Button(
+        Button( //sign-up button
             onClick = { onSignUp(email, password) },
             enabled = !state.loading,
             modifier = Modifier.fillMaxWidth()
@@ -97,7 +97,7 @@ fun SignupScreenContent(
 
         Spacer(Modifier.height(16.dp))
 
-        TextButton(onClick = onNavigateToLogin) {
+        TextButton(onClick = onNavigateToLogin) { //link to login screen
             Text("Already have an account? Sign in")
         }
 
