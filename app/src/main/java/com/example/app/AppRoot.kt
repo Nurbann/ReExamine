@@ -30,8 +30,12 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                 onNavigateToSignUp = { currentScreen = "signup" }
             )
 
-            "login" -> LoginScreen(onNavigateToSignUp = { currentScreen = "signup" })
+            "login" -> LoginScreen(
+                onNavigateToSignUp = { currentScreen = "signup" },
+                onNavigateToForgotPassword = { currentScreen = "forgot_password" }
+            )
             "signup" -> SignupScreen(onNavigateToLogin = { currentScreen = "login" })
+            "forgot_password" -> ForgotPasswordScreen(onNavigateBack = { currentScreen = "login" })
         }
     } else {
 
