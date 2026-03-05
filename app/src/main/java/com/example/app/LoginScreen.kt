@@ -30,14 +30,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun LoginScreen(
     vm: AuthViewModel = viewModel(),
-    onNavigateToSignUp: () -> Unit
+    onNavigateToSignUp: () -> Unit,
+    onNavigateToForgotPassword: () -> Unit
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
 
     LoginScreenContent(
         state = state,
         onSignIn = vm::signIn,
-        onNavigateToSignUp = onNavigateToSignUp
+        onNavigateToSignUp = onNavigateToSignUp,
+        onNavigateToForgotPassword = onNavigateToForgotPassword
     )
 }
 
@@ -45,7 +47,8 @@ fun LoginScreen(
 fun LoginScreenContent(
     state: AuthUiState,
     onSignIn: (String, String) -> Unit,
-    onNavigateToSignUp: () -> Unit
+    onNavigateToSignUp: () -> Unit,
+    onNavigateToForgotPassword: () -> Unit
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
@@ -81,7 +84,14 @@ fun LoginScreenContent(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(Modifier.height(16.dp))
+        TextButton(
+            onClick = onNavigateToForgotPassword,
+            modifier = Modifier.align(Alignment.End)
+        ) {
+            Text("Forgot Password?")
+        }
+
+        Spacer(Modifier.height(8.dp))
 
         state.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
@@ -104,6 +114,7 @@ fun LoginScreenContent(
             Text("Don't have an account? Sign up")
         }
 
+
         Spacer(Modifier.height(16.dp))
 
         state.user?.let { user ->
@@ -119,6 +130,7 @@ fun LoginScreenPreview() {
     LoginScreenContent(
         state = AuthUiState(),
         onSignIn = { _, _ -> },
-        onNavigateToSignUp = {}
+        onNavigateToSignUp = {},
+        onNavigateToForgotPassword = {}
     )
 }
