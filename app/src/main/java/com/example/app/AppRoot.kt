@@ -22,6 +22,7 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
     val state = vm.state.collectAsState().value
     var currentScreen by remember { mutableStateOf("welcome") }
     var showSettings by remember { mutableStateOf(false) }
+    var showDeferralForm by remember { mutableStateOf(false) }
 
     if (state.user == null) {
         when (currentScreen) {
@@ -50,6 +51,8 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                 },
                 onNavigateBack = { showSettings = false }
             )
+        } else if (showDeferralForm) {
+            DeferralForm(onNavigateBack = { showDeferralForm = false })
         } else {
             /*Uses built in scaffold function in jetpack compose to build bottom nav bar
             (https://developer.android.com/develop/ui/compose/components/scaffold)
@@ -97,7 +100,8 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                             onSignOut = {
                                 vm.signOut()
                                 currentScreen = "welcome"
-                            }
+                            },
+                            onNavigateToDeferralForm = { showDeferralForm = true }
                         )
 
                         "schedule" -> ScheduleScreen()
