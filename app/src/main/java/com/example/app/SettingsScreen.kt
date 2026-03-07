@@ -1,23 +1,12 @@
 package com.example.app
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -29,14 +18,24 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
+    var emailNotifications by remember { mutableStateOf(true) }
+    var inAppNotifications by remember { mutableStateOf(true) }
+    var pushNotifications by remember { mutableStateOf(false) }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
-        Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onNavigateBack) {
@@ -52,11 +51,39 @@ fun SettingsScreen(
                 )
             }
 
+            Text(
+                "Notifications",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(vertical = 16.dp)
+            )
+
+            NotificationSettingItem(
+                title = "Email Notifications",
+                description = "Receive updates via email",
+                checked = emailNotifications,
+                onCheckedChange = { emailNotifications = it }
+            )
+
+            NotificationSettingItem(
+                title = "In-App Notifications",
+                description = "Show notifications inside the app",
+                checked = inAppNotifications,
+                onCheckedChange = { inAppNotifications = it }
+            )
+
+            NotificationSettingItem(
+                title = "Push Notifications",
+                description = "Get alerts on your device",
+                checked = pushNotifications,
+                onCheckedChange = { pushNotifications = it }
+            )
+
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(32.dp))
+
             Button(
                 onClick = onSignOut,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter),
+                modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error
                 )
@@ -67,10 +94,39 @@ fun SettingsScreen(
     }
 }
 
+@Composable
+fun NotificationSettingItem(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 fun SettingsScreenPreview() {
-    AppTheme {
+    AppTheme(dynamicColor = false) {
         SettingsScreen(onSignOut = {}, onNavigateBack = {})
     }
 }
