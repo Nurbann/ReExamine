@@ -16,17 +16,29 @@ class AuthRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
+
     suspend fun signIn(email: String, password: String): UserProfile {
         val result = auth.signInWithEmailAndPassword(email, password).await()
         val uid = result.user?.uid ?: error("No user uid")
-        ensureUserDoc(uid, email)
+
+        ensureUserDoc(
+            uid = uid,
+            email = result.user?.email ?: email
+        )
+
         return getUserProfile(uid)
     }
 
-    suspend fun signUp(email: String, password: String): UserProfile {
+    suspend fun signUp(email: String, password: String, requestedRole: String): UserProfile {
         val result = auth.createUserWithEmailAndPassword(email, password).await()
         val uid = result.user?.uid ?: error("No user uid")
-        ensureUserDoc(uid, email)
+
+        ensureUserDoc(
+            uid = uid,
+            email = result.user?.email ?: email,
+            requestedRole = requestedRole
+        )
+
         return getUserProfile(uid)
     }
 
@@ -34,15 +46,21 @@ class AuthRepository(
         auth.signOut()
     }
 
-
-    private suspend fun ensureUserDoc(uid: String, email: String) {
+    private suspend fun ensureUserDoc(
+        uid: String,
+        email: String,
+        requestedRole: String = "student"
+    ) {
         val ref = db.collection("users").document(uid)
         val snap = ref.get().await()
+
         if (!snap.exists()) {
             ref.set(
                 mapOf(
+                    "uid" to uid,
                     "email" to email,
-                    "role" to "student",
+                    "role" to requestedRole,
+                    "requestedRole" to requestedRole,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -51,8 +69,31 @@ class AuthRepository(
 
     private suspend fun getUserProfile(uid: String): UserProfile {
         val doc = db.collection("users").document(uid).get().await()
+
+        if (!doc.exists()) {
+            val firebaseUser = auth.currentUser
+            val fallbackEmail = firebaseUser?.email ?: ""
+
+            ensureUserDoc(
+                uid = uid,
+                email = fallbackEmail,
+                requestedRole = "student"
+            )
+
+            return UserProfile(
+                uid = uid,
+                email = fallbackEmail,
+                role = "student"
+            )
+        }
+
         val email = doc.getString("email") ?: ""
         val role = doc.getString("role") ?: "student"
-        return UserProfile(uid = uid, email = email, role = role)
+
+        return UserProfile(
+            uid = uid,
+            email = email,
+            role = role
+        )
     }
 }

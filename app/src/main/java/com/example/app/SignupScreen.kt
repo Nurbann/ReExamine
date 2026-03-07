@@ -49,7 +49,7 @@ fun SignupScreen(
 @Composable
 fun SignupScreenContent(
     state: AuthUiState,
-    onSignUp: (String, String) -> Unit,
+    onSignUp: (String, String, String) -> Unit,
     onNavigateToLogin: () -> Unit
 ) {
     var email by rememberSaveable { mutableStateOf("") }
@@ -58,7 +58,14 @@ fun SignupScreenContent(
     // Dropdown state
     var expanded by remember { mutableStateOf(false) }
     val profileTypes = listOf("Student", "Faculty", "Proctor", "Administrator")
-    var selectedProfileType by rememberSaveable { mutableStateOf("") }
+    var selectedProfileType by rememberSaveable { mutableStateOf(profileTypes.first()) }
+    val requestedRole = when (selectedProfileType) {
+        "Student" -> "student"
+        "Faculty" -> "faculty"
+        "Proctor" -> "proctor"
+        "Administrator" -> "admin"
+        else -> "student"
+    }
 
     Column(
         modifier = Modifier
@@ -136,7 +143,7 @@ fun SignupScreenContent(
         }
 
         Button( //sign-up button
-            onClick = { onSignUp(email, password) },
+            onClick = { onSignUp(email, password, requestedRole) },
             enabled = !state.loading,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -162,7 +169,7 @@ fun SignupScreenContent(
 fun SignupScreenPreview() {
     SignupScreenContent(
         state = AuthUiState(),
-        onSignUp = { _, _ -> },
+        onSignUp = { _, _, _ -> },
         onNavigateToLogin = {}
     )
 }
