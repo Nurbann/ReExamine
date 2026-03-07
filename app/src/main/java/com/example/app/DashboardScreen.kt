@@ -26,14 +26,16 @@ fun DashboardScreen(
 
         Button(
             onClick = onNavigateToDeferralForm,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
         ) {
             Text("Start Exam Deferral Request")
         }
 
         OutlinedButton(
             onClick = onSignOut,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            //colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
         ) {
             Text("Sign out")
         }
@@ -43,7 +45,7 @@ fun DashboardScreen(
 @Preview(showBackground = true)
 @Composable
 fun DashboardScreenPreview() {
-    AppTheme {
+    AppTheme(dynamicColor = false) {
         Surface {
             DashboardScreen(
                 user = UserProfile(

@@ -5,50 +5,59 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeferralForm(onNavigateBack: () -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Exam Deferral Request") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+            .statusBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            IconButton(onClick = onNavigateBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                "Exam Deferral Request",
+                style = MaterialTheme.typography.headlineSmall
             )
         }
-    ) { padding ->
-        Column(
+
+        Text(
+            "Please fill out the form below to request an exam deferral.",
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+        
+        var reason by remember { mutableStateOf("") }
+        OutlinedTextField(
+            value = reason,
+            onValueChange = { reason = it },
+            label = { Text("Reason for Deferral") },
             modifier = Modifier
-                .padding(padding)
-                .padding(16.dp)
-                .fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            minLines = 3
+        )
+        
+        Button(
+            onClick = { /* Submit logic */ },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
         ) {
-            Text("Please fill out the form below to request an exam deferral.")
-            
-            var reason by remember { mutableStateOf("") }
-            OutlinedTextField(
-                value = reason,
-                onValueChange = { reason = it },
-                label = { Text("Reason for Deferral") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 3
-            )
-            
-            Button(
-                onClick = { /* Submit logic */ },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Submit Request")
-            }
+            Text("Submit Request")
         }
     }
 }
@@ -56,7 +65,9 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
 @Preview(showBackground = true)
 @Composable
 fun DeferralFormPreview() {
-    AppTheme {
-        DeferralForm(onNavigateBack = {})
+    AppTheme(dynamicColor = false) {
+        Surface {
+            DeferralForm(onNavigateBack = {})
+        }
     }
 }
