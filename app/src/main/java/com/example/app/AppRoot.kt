@@ -109,6 +109,7 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                         "messages" -> MessageScreen()
 
                         "profile" -> ProfileScreen(
+                            user = state.user,
                             onNavigateToSettings = { showSettings = true }
                         )
                     }
