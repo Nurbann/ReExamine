@@ -49,7 +49,7 @@ fun ProfileScreen(
                 Text(
                     "Profile",
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
+                    //fontWeight = FontWeight.Bold
                 )
                 IconButton(onClick = onNavigateToSettings) {
                     Icon(

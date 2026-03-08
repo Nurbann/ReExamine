@@ -55,7 +55,7 @@ fun MessageScreen() {
                 Text(
                     "Messages",
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
+                    //fontWeight = FontWeight.Bold
                 )
                 
                 Spacer(Modifier.height(16.dp))
