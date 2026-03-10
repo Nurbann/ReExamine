@@ -3,6 +3,7 @@ package com.example.app
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +17,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 @Composable
 fun DeferralForm(onNavigateBack: () -> Unit) {
     val snackbarHostState = remember { SnackbarHostState() }
+    var reason by remember { mutableStateOf("") }
+    var uploadedFileName by remember { mutableStateOf<String?>(null) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -42,7 +46,6 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
             modifier = Modifier.padding(horizontal = 8.dp)
         )
 
-        var reason by remember { mutableStateOf("") }
         OutlinedTextField(
             value = reason,
             onValueChange = { reason = it },
@@ -53,16 +56,30 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
             minLines = 3
         )
 
+        // Upload Supporting Documentation Button
+        OutlinedButton(
+            onClick = { 
+                // Placeholder for file picker logic
+                uploadedFileName = "medical_certificate.pdf" 
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+        ) {
+            Icon(imageVector = Icons.Default.FileUpload, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(if (uploadedFileName == null) "Upload Supporting Documentation" else "File: $uploadedFileName")
+        }
+
         Button(
             onClick = {
-
                 val user = FirebaseAuth.getInstance().currentUser ?: return@Button
-
                 val db = FirebaseFirestore.getInstance()
 
                 val request = hashMapOf(
                     "userId" to user.uid,
                     "reason" to reason,
+                    "fileName" to uploadedFileName,
                     "status" to "pending",
                     "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp()
                 )
@@ -70,7 +87,6 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                 db.collection("deferralRequests")
                     .add(request)
                     .addOnSuccessListener {
-
                         NotificationRepository.createNotification(
                             user.uid,
                             "Deferral Request Submitted",
@@ -90,6 +106,7 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                             .add(email)
 
                         reason = ""   // clears the textbox
+                        uploadedFileName = null // resets the upload
                     }
             },
             modifier = Modifier
