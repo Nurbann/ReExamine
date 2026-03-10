@@ -10,9 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 
 @Composable
 fun DeferralForm(onNavigateBack: () -> Unit) {
+    val snackbarHostState = remember { SnackbarHostState() }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -38,7 +41,7 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
             "Please fill out the form below to request an exam deferral.",
             modifier = Modifier.padding(horizontal = 8.dp)
         )
-        
+
         var reason by remember { mutableStateOf("") }
         OutlinedTextField(
             value = reason,
@@ -49,18 +52,59 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                 .padding(horizontal = 8.dp),
             minLines = 3
         )
-        
+
         Button(
-            onClick = { /* Submit logic */ },
+            onClick = {
+
+                val user = FirebaseAuth.getInstance().currentUser ?: return@Button
+
+                val db = FirebaseFirestore.getInstance()
+
+                val request = hashMapOf(
+                    "userId" to user.uid,
+                    "reason" to reason,
+                    "status" to "pending",
+                    "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                )
+
+                db.collection("deferralRequests")
+                    .add(request)
+                    .addOnSuccessListener {
+
+                        NotificationRepository.createNotification(
+                            user.uid,
+                            "Deferral Request Submitted",
+                            "Your deferral request has been submitted successfully."
+                        )
+
+                        // Email notification stored in Firestore
+                        val email = hashMapOf(
+                            "to" to user.email,
+                            "subject" to "Deferral Request Submitted",
+                            "message" to "Your deferral request has been submitted successfully.",
+                            "timestamp" to com.google.firebase.Timestamp.now()
+                        )
+
+                        FirebaseFirestore.getInstance()
+                            .collection("mail")
+                            .add(email)
+
+                        reason = ""   // clears the textbox
+                    }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary
+            )
         ) {
             Text("Submit Request")
         }
-    }
-}
+        SnackbarHost(hostState = snackbarHostState)
+    } // closes Column
+} // closes DeferralForm
+
 
 @Preview(showBackground = true)
 @Composable

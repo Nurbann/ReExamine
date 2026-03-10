@@ -21,6 +21,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import androidx.compose.runtime.*
+import java.util.concurrent.TimeUnit
+
 
 data class AppNotification(
     val id: Int,
@@ -30,10 +35,63 @@ data class AppNotification(
     val isRead: Boolean = false
 )
 
+fun getRelativeTime(timestamp: Long): String {
+
+    val now = System.currentTimeMillis()
+    val diff = now - timestamp
+
+    val minutes = TimeUnit.MILLISECONDS.toMinutes(diff)
+    val hours = TimeUnit.MILLISECONDS.toHours(diff)
+    val days = TimeUnit.MILLISECONDS.toDays(diff)
+
+    return when {
+        minutes < 1 -> "Just now"
+        minutes < 60 -> "$minutes min ago"
+        hours < 24 -> "$hours h ago"
+        days == 1L -> "Yesterday"
+        else -> "$days days ago"
+    }
+}
+
 @Composable
 fun NotificationScreen(onNavigateBack: () -> Unit) {
-    // To see notifications, you can populate this list.
-    val notifications = remember { emptyList<AppNotification>() } //currently shows the "no notifications" state
+    var notifications by remember { mutableStateOf(listOf<AppNotification>()) }
+
+    val db = FirebaseFirestore.getInstance()
+    val user = FirebaseAuth.getInstance().currentUser
+
+    LaunchedEffect(true) {
+
+        if (user == null) return@LaunchedEffect
+
+        db.collection("Notifications")
+            .whereEqualTo("userId", user.uid)
+            .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .addSnapshotListener { snapshot, _ ->
+
+                if (snapshot != null) {
+
+                    val list = snapshot.documents.mapIndexed { index, doc ->
+
+                        val timestamp = doc.getTimestamp("timestamp")?.toDate()?.time
+                            ?: System.currentTimeMillis()
+
+                        AppNotification(
+                            id = index,
+                            title = doc.getString("title") ?: "",
+                            message = doc.getString("message") ?: "",
+                            time = getRelativeTime(timestamp),
+                            isRead = doc.getBoolean("read") ?: false
+                        )
+                    }
+
+                    notifications = list
+                    snapshot.documents.forEach { doc ->
+                        doc.reference.update("read", true)
+                    }
+                }
+            }
+    }
 
     Scaffold(
         topBar = {
