@@ -10,6 +10,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
+import androidx.compose.runtime.*
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 
 @Composable
 fun DashboardScreen(
@@ -17,6 +22,25 @@ fun DashboardScreen(
     onNavigateToDeferralForm: () -> Unit,
     onNavigateToNotifications: () -> Unit
 ) {
+
+    var unreadCount by remember { mutableStateOf(0) }
+
+    val db = FirebaseFirestore.getInstance()
+    val firebaseUser = FirebaseAuth.getInstance().currentUser
+
+    LaunchedEffect(true) {
+
+        if (firebaseUser == null) return@LaunchedEffect
+
+        db.collection("Notifications")
+            .whereEqualTo("userId", firebaseUser.uid)
+            .whereEqualTo("read", false)
+            .addSnapshotListener { snapshot, _ ->
+
+                unreadCount = snapshot?.size() ?: 0
+            }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -32,14 +56,26 @@ fun DashboardScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Dashboard", style = MaterialTheme.typography.headlineMedium)
-                IconButton(onClick = onNavigateToNotifications) {
-                    Icon(
-                        imageVector = Icons.Default.Notifications,
-                        contentDescription = "Notifications",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+
+                BadgedBox(
+                    badge = {
+                        if (unreadCount > 0) {
+                            Badge {
+                                Text(unreadCount.toString())
+                            }
+                        }
+                    }
+                ) {
+                    IconButton(onClick = onNavigateToNotifications) {
+                        Icon(
+                            imageVector = Icons.Default.Notifications,
+                            contentDescription = "Notifications",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
+
             Text("Signed in as: ${user.email}")
             Text("Role: ${user.role}")
         }
@@ -50,7 +86,9 @@ fun DashboardScreen(
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary
+            )
         ) {
             Text("Start Exam Deferral Request")
         }
