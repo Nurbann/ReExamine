@@ -1,5 +1,9 @@
 package com.example.app
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -8,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
@@ -16,9 +21,31 @@ import com.google.firebase.firestore.FirebaseFirestore
 
 @Composable
 fun DeferralForm(onNavigateBack: () -> Unit) {
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var reason by remember { mutableStateOf("") }
     var uploadedFileName by remember { mutableStateOf<String?>(null) }
+    var selectedUri by remember { mutableStateOf<Uri?>(null) }
+
+    // File picker launcher
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        selectedUri = uri
+        uri?.let {
+            // Attempt to get the file name from the URI
+            val cursor = context.contentResolver.query(it, null, null, null, null)
+            cursor?.use { c ->
+                val nameIndex = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIndex != -1 && c.moveToFirst()) {
+                    uploadedFileName = c.getString(nameIndex)
+                }
+            }
+            if (uploadedFileName == null) {
+                uploadedFileName = it.path?.substringAfterLast('/')
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -31,7 +58,7 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            IconButton(onClick = onNavigateBack) {
+            IconButton(onClick = onNavigateBack) { //back button
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             Spacer(modifier = Modifier.width(8.dp))
@@ -59,8 +86,7 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
         // Upload Supporting Documentation Button
         OutlinedButton(
             onClick = { 
-                // Placeholder for file picker logic
-                uploadedFileName = "medical_certificate.pdf" 
+                launcher.launch("*/*") // Opens file picker for all file types
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -107,6 +133,7 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
 
                         reason = ""   // clears the textbox
                         uploadedFileName = null // resets the upload
+                        selectedUri = null
                     }
             },
             modifier = Modifier

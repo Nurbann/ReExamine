@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
@@ -25,20 +26,24 @@ fun DashboardScreen(
 
     var unreadCount by remember { mutableStateOf(0) }
 
-    val db = FirebaseFirestore.getInstance()
-    val firebaseUser = FirebaseAuth.getInstance().currentUser
+    // Fix: Wrap Firebase initialization in a check for LocalInspectionMode.current.
+    // Firebase services cannot be initialized in the Compose Preview environment,
+    // so we skip the Firebase-related logic when rendering in the IDE.
+    val isPreview = LocalInspectionMode.current
+    LaunchedEffect(Unit) {
+        if (!isPreview) {
+            val db = FirebaseFirestore.getInstance()
+            val firebaseUser = FirebaseAuth.getInstance().currentUser
 
-    LaunchedEffect(true) {
-
-        if (firebaseUser == null) return@LaunchedEffect
-
-        db.collection("Notifications")
-            .whereEqualTo("userId", firebaseUser.uid)
-            .whereEqualTo("read", false)
-            .addSnapshotListener { snapshot, _ ->
-
-                unreadCount = snapshot?.size() ?: 0
+            if (firebaseUser != null) {
+                db.collection("Notifications")
+                    .whereEqualTo("userId", firebaseUser.uid)
+                    .whereEqualTo("read", false)
+                    .addSnapshotListener { snapshot, _ ->
+                        unreadCount = snapshot?.size() ?: 0
+                    }
             }
+        }
     }
 
     Box(
