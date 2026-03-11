@@ -6,6 +6,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 
+
 data class UserProfile(
     val uid: String = "",
     val email: String = "",
@@ -19,6 +20,12 @@ class AuthRepository(
 
     suspend fun signIn(email: String, password: String): UserProfile {
         val result = auth.signInWithEmailAndPassword(email, password).await()
+
+        if (result.user?.isEmailVerified == false) {
+            auth.signOut()
+            error("Please verify your email before signing in.")
+        }
+
         val uid = result.user?.uid ?: error("No user uid")
 
         ensureUserDoc(
@@ -33,13 +40,17 @@ class AuthRepository(
         val result = auth.createUserWithEmailAndPassword(email, password).await()
         val uid = result.user?.uid ?: error("No user uid")
 
+        // send verification email
+        result.user?.sendEmailVerification()?.await()
+
+
         ensureUserDoc(
             uid = uid,
             email = result.user?.email ?: email,
             requestedRole = requestedRole
         )
 
-        return getUserProfile(uid)
+        throw Exception("Verification email sent. Please check your email.")
     }
 
     fun signOut() {
