@@ -22,6 +22,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.app.ui.theme.AppTheme
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun ProfileScreen(
@@ -29,6 +34,31 @@ fun ProfileScreen(
     onNavigateToSettings: () -> Unit
 ) {
     var studentId by remember { mutableStateOf("") }
+    var program by remember { mutableStateOf("") }
+    var contact by remember { mutableStateOf("") }
+
+    var isEditing by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+
+        val currentUser = FirebaseAuth.getInstance().currentUser ?: return@LaunchedEffect
+        val db = FirebaseFirestore.getInstance()
+
+        db.collection("users")
+            .document(currentUser.uid)
+            .get()
+            .addOnSuccessListener { document ->
+
+                if (document.exists()) {
+                    studentId = document.getString("studentId") ?: ""
+                    program = document.getString("program") ?: ""
+                    contact = document.getString("contact") ?: ""
+                }
+
+            }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -41,16 +71,19 @@ fun ProfileScreen(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    "Profile",
-                    style = MaterialTheme.typography.headlineMedium,
-                    //fontWeight = FontWeight.Bold
-                )
+            Text(
+                "Profile",
+                style = MaterialTheme.typography.headlineMedium
+            )
+
+            Row {
+
+                if (!isEditing) {
+                    TextButton(onClick = { isEditing = true }) {
+                        Text("Edit")
+                    }
+                }
+
                 IconButton(onClick = onNavigateToSettings) {
                     Icon(
                         imageVector = Icons.Default.Settings,
@@ -82,11 +115,12 @@ fun ProfileScreen(
             Spacer(Modifier.height(24.dp))
 
             Text( //Text for user name (taken from the email)
-                text = user?.email?.split("@")?.get(0)?.replaceFirstChar { it.uppercase() } ?: "User",
+                text = user?.email?.split("@")?.get(0)?.replaceFirstChar { it.uppercase() }
+                    ?: "User",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
-            
+
             Text( //Text for user role
                 text = user?.role?.replaceFirstChar { it.uppercase() } ?: "",
                 style = MaterialTheme.typography.bodyLarge,
@@ -102,108 +136,158 @@ fun ProfileScreen(
                 value = user?.email ?: "Not available"
             )
 
-            // Only show Student ID field if the user is a student
             if (user?.role == "student") {
-                Spacer(Modifier.height(12.dp))
 
-                // Editable Student ID Card
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                if (!isEditing) {
+
+                    Spacer(Modifier.height(12.dp))
+
+                    ProfileInfoCard(
+                        icon = Icons.Default.Shield,
+                        label = "Student ID",
+                        value = studentId
                     )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            "Student ID",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedTextField( //text field for student id
-                            value = studentId,
-                            onValueChange = { newValue ->
-                                // Only allow numbers
-                                if (newValue.all { it.isDigit() }) {
-                                    studentId = newValue
+
+                    Spacer(Modifier.height(12.dp))
+
+                    ProfileInfoCard(
+                        icon = Icons.Default.Person,
+                        label = "Program",
+                        value = program
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    ProfileInfoCard(
+                        icon = Icons.Default.Person,
+                        label = "Contact",
+                        value = contact
+                    )
+                }
+
+                if (isEditing) {
+
+                    Spacer(Modifier.height(12.dp))
+
+                    EditableField("Student ID", studentId) {
+                        if (it.all { c -> c.isDigit() }) studentId = it
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    EditableField("Program", program) {
+                        program = it
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    EditableField("Contact", contact) {
+                        contact = it
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Button(
+                        onClick = {
+
+                            val currentUser =
+                                FirebaseAuth.getInstance().currentUser ?: return@Button
+                            val db = FirebaseFirestore.getInstance()
+
+                            val profileData = hashMapOf(
+                                "email" to currentUser.email,
+                                "studentId" to studentId,
+                                "program" to program,
+                                "contact" to contact
+                            )
+
+                            db.collection("users")
+                                .document(currentUser.uid)
+                                .set(profileData, SetOptions.merge())
+                                .addOnSuccessListener {
+                                    Toast.makeText(context, "Profile saved", Toast.LENGTH_SHORT)
+                                        .show()
+                                    isEditing = false
                                 }
-                            },
-                            placeholder = { Text("Enter Student ID") },
-                            modifier = Modifier.fillMaxWidth(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.Shield,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            singleLine = true
-                        )
-                        Button( //button to save student id
-                            onClick = { /* TODO: Implement save logic (firebase?) */ },
-                            modifier = Modifier.align(Alignment.End),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                        ) {
-                            Text("Save")
-                        }
+
+                        },
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Text("Save")
                     }
                 }
             }
         }
     }
 }
-
-@Composable
-fun ProfileInfoCard(icon: ImageVector, label: String, value: String) {
-    Card( //card for profile info
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        )
-    ) {
-        Row( //row for profile info
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon( //icon for profile info
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    value,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium
-                )
+            @Composable
+            fun ProfileInfoCard(icon: ImageVector, label: String, value: String) {
+                Card( //card for profile info
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    )
+                ) {
+                    Row( //row for profile info
+                        modifier = Modifier
+                            .padding(16.dp)
+                            .fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon( //icon for profile info
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        Column {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                value,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
             }
-        }
-    }
-}
 
-@Preview(showBackground = true)
-@Composable
-fun ProfileScreenPreview() {
-    AppTheme(dynamicColor = false) {
-        ProfileScreen(
-            user = UserProfile(
-                uid = "1",
-                email = "student@university.edu",
-                role = "student"
-            ),
-            onNavigateToSettings = {}
-        )
-    }
-}
+            @Composable
+            fun EditableField(label: String, value: String, onChange: (String) -> Unit) {
+
+                Column {
+
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = onChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                }
+            }
+
+            @Preview(showBackground = true)
+            @Composable
+            fun ProfileScreenPreview() {
+                AppTheme(dynamicColor = false) {
+                    ProfileScreen(
+                        user = UserProfile(
+                            uid = "1",
+                            email = "student@university.edu",
+                            role = "student"
+                        ),
+                        onNavigateToSettings = {}
+                    )
+                }
+            }
