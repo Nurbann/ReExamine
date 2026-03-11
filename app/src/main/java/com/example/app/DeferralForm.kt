@@ -23,6 +23,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 fun DeferralForm(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    var courseClass by remember { mutableStateOf("") }
+    var section by remember { mutableStateOf("") }
+    var professorEmail by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
     var uploadedFileName by remember { mutableStateOf<String?>(null) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
@@ -73,7 +76,52 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
             modifier = Modifier.padding(horizontal = 8.dp)
         )
 
-        OutlinedTextField(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                OutlinedTextField( //text field for class
+                    value = courseClass,
+                    onValueChange = { courseClass = it },
+                    label = { Text("Class") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "e.g., CHEM 101",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                OutlinedTextField( //text field for section
+                    value = section,
+                    onValueChange = { section = it },
+                    label = { Text("Section") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "e.g., AS04",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                )
+            }
+        }
+
+        OutlinedTextField( //text field for professor
+            value = professorEmail,
+            onValueChange = { professorEmail = it },
+            label = { Text("Professor's Email") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+        )
+
+        OutlinedTextField( //text field for reason
             value = reason,
             onValueChange = { reason = it },
             label = { Text("Reason for Deferral") },
@@ -104,6 +152,9 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
 
                 val request = hashMapOf(
                     "userId" to user.uid,
+                    "class" to courseClass,
+                    "section" to section,
+                    "professorEmail" to professorEmail,
                     "reason" to reason,
                     "fileName" to uploadedFileName,
                     "status" to "pending",
@@ -116,14 +167,14 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                         NotificationRepository.createNotification(
                             user.uid,
                             "Deferral Request Submitted",
-                            "Your deferral request has been submitted successfully."
+                            "Your deferral request for $courseClass has been submitted successfully."
                         )
 
                         // Email notification stored in Firestore
                         val email = hashMapOf(
                             "to" to user.email,
                             "subject" to "Deferral Request Submitted",
-                            "message" to "Your deferral request has been submitted successfully.",
+                            "message" to "Your deferral request for $courseClass section $section has been submitted successfully.",
                             "timestamp" to com.google.firebase.Timestamp.now()
                         )
 
@@ -131,6 +182,9 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                             .collection("mail")
                             .add(email)
 
+                        courseClass = ""
+                        section = ""
+                        professorEmail = ""
                         reason = ""   // clears the textbox
                         uploadedFileName = null // resets the upload
                         selectedUri = null
