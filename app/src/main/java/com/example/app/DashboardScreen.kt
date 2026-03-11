@@ -42,6 +42,7 @@ fun DashboardScreen(
 
     var unreadCount by remember { mutableIntStateOf(0) }
     var pendingRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+    var acceptedRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
     var currentCourses by remember { mutableStateOf<List<CourseInfo>>(emptyList()) }
 
     var showAddCourseDialog by remember { mutableStateOf(false) }
@@ -74,6 +75,17 @@ fun DashboardScreen(
                         } ?: emptyList()
                     }
 
+                // Fetch accepted deferral requests
+                db.collection("deferralRequests")
+                    .whereEqualTo("userId", firebaseUser.uid)
+                    .whereEqualTo("status", "accepted")
+                    .orderBy("timestamp", Query.Direction.DESCENDING)
+                    .addSnapshotListener { snapshot, _ ->
+                        acceptedRequests = snapshot?.documents?.mapNotNull { doc ->
+                            doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
+                        } ?: emptyList()
+                    }
+
                 // Fetch current courses
                 db.collection("users")
                     .document(firebaseUser.uid)
@@ -87,6 +99,7 @@ fun DashboardScreen(
         } else {
             // Mock data for preview
             pendingRequests = emptyList()
+            acceptedRequests = emptyList()
             currentCourses = emptyList()
         }
     }
@@ -212,7 +225,30 @@ fun DashboardScreen(
                 }
             } else {
                 items(pendingRequests) { request ->
-                    PendingRequestItem(request)
+                    DeferralRequestItem(request)
+                }
+            }
+
+            item {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                Text(
+                    "Accepted Requests",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            if (acceptedRequests.isEmpty()) {
+                item {
+                    Text(
+                        "No accepted requests found.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.Gray
+                    )
+                }
+            } else {
+                items(acceptedRequests) { request ->
+                    DeferralRequestItem(request)
                 }
             }
 
@@ -252,7 +288,7 @@ fun DashboardScreen(
 }
 
 @Composable
-fun PendingRequestItem(request: DeferralRequest) {
+fun DeferralRequestItem(request: DeferralRequest) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -266,10 +302,16 @@ fun PendingRequestItem(request: DeferralRequest) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val statusColor = when(request.status.lowercase()) {
+                    "accepted" -> Color(0xFF4CAF50) // Green
+                    "pending" -> MaterialTheme.colorScheme.secondary
+                    else -> MaterialTheme.colorScheme.error
+                }
+                
                 Text(
                     text = "Status: ${request.status.uppercase()}",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.secondary,
+                    color = statusColor,
                     fontWeight = FontWeight.Bold
                 )
             }
