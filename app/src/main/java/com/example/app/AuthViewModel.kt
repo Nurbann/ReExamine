@@ -43,8 +43,30 @@ class AuthViewModel(
             }
         }
     }
+
     fun signOut() {
         repo.signOut()
         _state.value = AuthUiState()
+    }
+
+    fun sendPasswordReset(email: String) {
+        _state.value = _state.value.copy(loading = true, error = null)
+
+        viewModelScope.launch {
+            try {
+                repo.sendPasswordReset(email.trim())
+
+                _state.value = _state.value.copy(
+                    loading = false,
+                    error = "Password reset email sent."
+                )
+
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    loading = false,
+                    error = e.message ?: "Failed to send reset email"
+                )
+            }
+        }
     }
 }

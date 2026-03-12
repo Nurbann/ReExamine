@@ -40,9 +40,7 @@ class AuthRepository(
         val result = auth.createUserWithEmailAndPassword(email, password).await()
         val uid = result.user?.uid ?: error("No user uid")
 
-        // send verification email
         result.user?.sendEmailVerification()?.await()
-
 
         ensureUserDoc(
             uid = uid,
@@ -51,6 +49,10 @@ class AuthRepository(
         )
 
         throw Exception("Verification email sent. Please check your email.")
+    }
+
+    suspend fun sendPasswordReset(email: String) {
+        auth.sendPasswordResetEmail(email.trim()).await()
     }
 
     fun signOut() {

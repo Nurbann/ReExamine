@@ -24,12 +24,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+
 
 @Composable
 fun ForgotPasswordScreen(
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    authViewModel: AuthViewModel = viewModel()
 ) {
     var email by remember { mutableStateOf("") }
+    val state by authViewModel.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(state.error) {
+        if (state.error == "Password reset email sent.") {
+            onNavigateBack()
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -40,7 +54,10 @@ fun ForgotPasswordScreen(
                 .fillMaxSize()
                 .padding(16.dp)
         ) {
-            IconButton(onClick = onNavigateBack) {
+            IconButton(
+                onClick = onNavigateBack,
+                enabled = !state.loading
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back"
@@ -69,6 +86,8 @@ fun ForgotPasswordScreen(
                 value = email,
                 onValueChange = { email = it },
                 label = { Text("Email") },
+                singleLine = true,
+                enabled = !state.loading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
@@ -77,12 +96,37 @@ fun ForgotPasswordScreen(
             Spacer(Modifier.height(16.dp))
 
             Button(
-                onClick = { /* TODO: Send reset link */ },
+                onClick = {
+                    authViewModel.sendPasswordReset(email)
+                },
+                enabled = !state.loading && email.isNotBlank(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
             ) {
-                Text("Send reset link")
+                if (state.loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text("Send reset link")
+                }
+            }
+
+            state.error?.let { message ->
+                Spacer(Modifier.height(12.dp))
+
+                Text(
+                    text = message,
+                    color = if (message == "Password reset email sent.") {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
             }
         }
     }
