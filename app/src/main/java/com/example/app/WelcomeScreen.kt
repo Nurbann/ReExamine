@@ -33,10 +33,10 @@ fun WelcomeScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
 
-        Spacer(Modifier.height(250.dp))
+        Spacer(Modifier.height(225.dp))
 
         Image(
-            painter = painterResource(id = R.drawable.reexamine_logo),
+            painter = painterResource(id = R.drawable.reexamine_logo_updated_nobackground),
             contentDescription = "Logo",
         )
 
@@ -44,7 +44,7 @@ fun WelcomeScreen(
             fontSize = 32.sp,
             fontWeight = FontWeight.Bold,
         )
-        Spacer(Modifier.height(175.dp))
+        Spacer(Modifier.height(110.dp))
         Button( //login button
             onClick = onNavigateToLogin,
             modifier = Modifier.fillMaxWidth()
