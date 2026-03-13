@@ -26,6 +26,7 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
     var courseClass by remember { mutableStateOf("") }
     var section by remember { mutableStateOf("") }
     var professorEmail by remember { mutableStateOf("") }
+    var requestedDate by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
     var uploadedFileName by remember { mutableStateOf<String?>(null) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
@@ -121,6 +122,21 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                 .padding(horizontal = 8.dp)
         )
 
+        Column(modifier = Modifier.padding(horizontal = 8.dp)) {
+            OutlinedTextField( //text field for requested date
+                value = requestedDate,
+                onValueChange = { requestedDate = it },
+                label = { Text("Requested Exam Deferral Date") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "e.g., mm/dd/yyyy",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+            )
+        }
+
         OutlinedTextField( //text field for reason
             value = reason,
             onValueChange = { reason = it },
@@ -155,6 +171,7 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                     "class" to courseClass,
                     "section" to section,
                     "professorEmail" to professorEmail,
+                    "requestedDate" to requestedDate,
                     "reason" to reason,
                     "fileName" to uploadedFileName,
                     "status" to "pending",
@@ -185,6 +202,7 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                         courseClass = ""
                         section = ""
                         professorEmail = ""
+                        requestedDate = ""
                         reason = ""   // clears the textbox
                         uploadedFileName = null // resets the upload
                         selectedUri = null
