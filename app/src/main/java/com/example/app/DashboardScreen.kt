@@ -4,8 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,12 +17,19 @@ import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.Query
 
+// Updated data model to match DeferralForm.kt
 data class DeferralRequest(
     val id: String = "",
+    val userId: String = "",
+    @get:PropertyName("class") @set:PropertyName("class") var course: String = "",
+    val section: String = "",
+    val professorEmail: String = "",
+    val requestedDate: String = "",
     val reason: String = "",
-    val status: String = "",
+    val status: String = "pending",
     val fileName: String? = null
 )
 
@@ -39,248 +45,152 @@ fun DashboardScreen(
     onNavigateToDeferralForm: () -> Unit,
     onNavigateToNotifications: () -> Unit
 ) {
+    // Router to specific dashboards based on role
+    when (user.role) {
+        "student" -> StudentDashboard(user, onNavigateToDeferralForm, onNavigateToNotifications)
+        "faculty" -> FacultyDashboard(user, onNavigateToNotifications)
+        "proctor" -> ProctorDashboard(user, onNavigateToNotifications)
+        "admin" -> AdminDashboard(user, onNavigateToNotifications)
+        else -> StudentDashboard(user, onNavigateToDeferralForm, onNavigateToNotifications)
+    }
+}
 
+@Composable
+fun DashboardHeader(
+    title: String,
+    unreadCount: Int,
+    onNavigateToNotifications: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineMedium)
+
+        BadgedBox(
+            badge = {
+                if (unreadCount > 0) {
+                    Badge { Text(unreadCount.toString()) }
+                }
+            }
+        ) {
+            IconButton(onClick = onNavigateToNotifications) {
+                Icon(
+                    imageVector = Icons.Default.Notifications,
+                    contentDescription = "Notifications",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun StudentDashboard(
+    user: UserProfile,
+    onNavigateToDeferralForm: () -> Unit,
+    onNavigateToNotifications: () -> Unit
+) {
     var unreadCount by remember { mutableIntStateOf(0) }
     var pendingRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
     var acceptedRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
     var currentCourses by remember { mutableStateOf<List<CourseInfo>>(emptyList()) }
-
     var showAddCourseDialog by remember { mutableStateOf(false) }
-    var newCourseName by remember { mutableStateOf("") }
-    var newProfessorName by remember { mutableStateOf("") }
 
     val isPreview = LocalInspectionMode.current
-    LaunchedEffect(Unit) {
+    LaunchedEffect(user.uid) {
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
-            val firebaseUser = FirebaseAuth.getInstance().currentUser
+            db.collection("Notifications")
+                .whereEqualTo("userId", user.uid)
+                .whereEqualTo("read", false)
+                .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
 
-            if (firebaseUser != null) {
-                // Fetch unread notifications
-                db.collection("Notifications")
-                    .whereEqualTo("userId", firebaseUser.uid)
-                    .whereEqualTo("read", false)
-                    .addSnapshotListener { snapshot, _ ->
-                        unreadCount = snapshot?.size() ?: 0
-                    }
+            db.collection("deferralRequests")
+                .whereEqualTo("userId", user.uid)
+                .whereEqualTo("status", "pending")
+                .addSnapshotListener { snapshot, _ ->
+                    pendingRequests = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                }
 
-                // Fetch pending deferral requests
-                db.collection("deferralRequests")
-                    .whereEqualTo("userId", firebaseUser.uid)
-                    .whereEqualTo("status", "pending")
-                    .orderBy("timestamp", Query.Direction.DESCENDING)
-                    .addSnapshotListener { snapshot, _ ->
-                        pendingRequests = snapshot?.documents?.mapNotNull { doc ->
-                            doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
-                        } ?: emptyList()
-                    }
+            db.collection("deferralRequests")
+                .whereEqualTo("userId", user.uid)
+                .whereEqualTo("status", "accepted")
+                .addSnapshotListener { snapshot, _ ->
+                    acceptedRequests = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                }
 
-                // Fetch accepted deferral requests
-                db.collection("deferralRequests")
-                    .whereEqualTo("userId", firebaseUser.uid)
-                    .whereEqualTo("status", "accepted")
-                    .orderBy("timestamp", Query.Direction.DESCENDING)
-                    .addSnapshotListener { snapshot, _ ->
-                        acceptedRequests = snapshot?.documents?.mapNotNull { doc ->
-                            doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
-                        } ?: emptyList()
-                    }
-
-                // Fetch current courses
-                db.collection("users")
-                    .document(firebaseUser.uid)
-                    .collection("courses")
-                    .addSnapshotListener { snapshot, _ ->
-                        currentCourses = snapshot?.documents?.mapNotNull { doc ->
-                            doc.toObject(CourseInfo::class.java)?.copy(id = doc.id)
-                        } ?: emptyList()
-                    }
-            }
-        } else {
-            // Mock data for preview
-            pendingRequests = emptyList()
-            acceptedRequests = emptyList()
-            currentCourses = emptyList()
+            db.collection("users").document(user.uid).collection("courses")
+                .addSnapshotListener { snapshot, _ ->
+                    currentCourses = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(CourseInfo::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                }
         }
     }
 
     if (showAddCourseDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddCourseDialog = false },
-            title = { Text("Add New Class") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = newCourseName,
-                        onValueChange = { newCourseName = it },
-                        label = { Text("Course Name") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = newProfessorName,
-                        onValueChange = { newProfessorName = it },
-                        label = { Text("Professor Name") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (newCourseName.isNotBlank() && newProfessorName.isNotBlank()) {
-                            val firebaseUser = FirebaseAuth.getInstance().currentUser
-                            if (firebaseUser != null) {
-                                val db = FirebaseFirestore.getInstance()
-                                val course = hashMapOf(
-                                    "courseName" to newCourseName,
-                                    "professorName" to newProfessorName
-                                )
-                                db.collection("users")
-                                    .document(firebaseUser.uid)
-                                    .collection("courses")
-                                    .add(course)
-                                
-                                newCourseName = ""
-                                newProfessorName = ""
-                                showAddCourseDialog = false
-                            }
-                        }
-                    }
-                ) {
-                    Text("Add")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddCourseDialog = false }) {
-                    Text("Cancel")
-                }
-            }
+        AddCourseDialog(
+            userUid = user.uid,
+            onDismiss = { showAddCourseDialog = false }
         )
     }
 
     Scaffold(
         floatingActionButton = {
-            Button(
-                onClick = onNavigateToDeferralForm,
-                modifier = Modifier.padding(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                )
-            ) {
-                Text("Start Exam Deferral Request")
+            Button(onClick = onNavigateToDeferralForm, modifier = Modifier.padding(16.dp)) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("New Request")
             }
         }
-    ) { paddingValues ->
+    ) { padding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 24.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(top = 24.dp, bottom = 80.dp)
         ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Dashboard", style = MaterialTheme.typography.headlineMedium)
-
-                    BadgedBox(
-                        badge = {
-                            if (unreadCount > 0) {
-                                Badge {
-                                    Text(unreadCount.toString())
-                                }
-                            }
-                        }
-                    ) {
-                        IconButton(onClick = onNavigateToNotifications) {
-                            Icon(
-                                imageVector = Icons.Default.Notifications,
-                                contentDescription = "Notifications",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                Text(
-                    "Your Pending Requests",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            if (pendingRequests.isEmpty()) {
-                item {
-                    Text(
-                        "No pending requests found.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.Gray
-                    )
-                }
+            item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
+            
+            item { Text("Pending Requests", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            if (pendingRequests.isEmpty() && !isPreview) {
+                item { Text("No pending requests.", color = Color.Gray) }
+            } else if (isPreview) {
+                items(listOf(DeferralRequest(course = "CS101", status = "pending", reason = "Illness"))) { DeferralRequestItem(it) }
             } else {
-                items(pendingRequests) { request ->
-                    DeferralRequestItem(request)
-                }
+                items(pendingRequests) { DeferralRequestItem(it) }
             }
 
-            item {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                Text(
-                    "Accepted Requests",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            if (acceptedRequests.isEmpty()) {
-                item {
-                    Text(
-                        "No accepted requests found.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.Gray
-                    )
-                }
+            item { Text("Accepted Requests", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            if (acceptedRequests.isEmpty() && !isPreview) {
+                item { Text("No accepted requests.", color = Color.Gray) }
+            } else if (isPreview) {
+                items(listOf(DeferralRequest(course = "MATH202", status = "accepted", reason = "Family Emergency"))) { DeferralRequestItem(it) }
             } else {
-                items(acceptedRequests) { request ->
-                    DeferralRequestItem(request)
-                }
+                items(acceptedRequests) { DeferralRequestItem(it) }
             }
 
             item {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Current Classes",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    IconButton(onClick = { showAddCourseDialog = true }) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Class")
-                    }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("My Classes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = { showAddCourseDialog = true }) { Icon(Icons.Default.Add, "Add Class") }
                 }
             }
-
-            if (currentCourses.isEmpty()) {
-                item {
-                    Text(
-                        "No classes added yet.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.Gray
-                    )
-                }
+            if (currentCourses.isEmpty() && !isPreview) {
+                item { Text("No classes added.", color = Color.Gray) }
+            } else if (isPreview) {
+                items(listOf(CourseInfo(courseName = "CS101", professorName = "Dr. Smith"))) { CourseItem(it, {}) }
             } else {
                 items(currentCourses) { course ->
-                    CourseItem(course)
+                    CourseItem(course, onRemove = {
+                        FirebaseFirestore.getInstance().collection("users").document(user.uid)
+                            .collection("courses").document(course.id).delete()
+                    })
                 }
             }
         }
@@ -288,86 +198,264 @@ fun DashboardScreen(
 }
 
 @Composable
-fun DeferralRequestItem(request: DeferralRequest) {
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth()
+fun FacultyDashboard(
+    user: UserProfile,
+    onNavigateToNotifications: () -> Unit
+) {
+    var unreadCount by remember { mutableIntStateOf(0) }
+    var requestsForReview by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+
+    val isPreview = LocalInspectionMode.current
+    LaunchedEffect(user.email) {
+        if (!isPreview) {
+            val db = FirebaseFirestore.getInstance()
+            db.collection("Notifications").whereEqualTo("userId", user.uid).whereEqualTo("read", false)
+                .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
+
+            db.collection("deferralRequests")
+                .whereEqualTo("professorEmail", user.email)
+                .whereEqualTo("status", "pending")
+                .addSnapshotListener { snapshot, _ ->
+                    requestsForReview = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                }
+        }
+    }
+
+    Scaffold { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(top = 24.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
+            item { Text("Requests for Review", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            if (requestsForReview.isEmpty() && !isPreview) {
+                item { Text("No pending requests for your courses.", color = Color.Gray) }
+            } else if (isPreview) {
+                 items(listOf(DeferralRequest(course = "CS101", userId = "student_1", status = "pending", reason = "Medical"))) { DeferralRequestItem(it, showStudent = true) }
+            } else {
+                items(requestsForReview) { DeferralRequestItem(it, showStudent = true) }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProctorDashboard(
+    user: UserProfile,
+    onNavigateToNotifications: () -> Unit
+) {
+    var unreadCount by remember { mutableIntStateOf(0) }
+    var approvedRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+
+    val isPreview = LocalInspectionMode.current
+    LaunchedEffect(user.uid) {
+        if (!isPreview) {
+            val db = FirebaseFirestore.getInstance()
+            db.collection("Notifications").whereEqualTo("userId", user.uid).whereEqualTo("read", false)
+                .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
+
+            db.collection("deferralRequests")
+                .whereEqualTo("status", "accepted")
+                .addSnapshotListener { snapshot, _ ->
+                    approvedRequests = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                }
+        }
+    }
+
+    Scaffold { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(top = 24.dp)
+        ) {
+            item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
+            item { Text("Upcoming Scheduled Exams", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            if (approvedRequests.isEmpty() && !isPreview) {
+                item { Text("No approved deferrals to proctor.", color = Color.Gray) }
+            } else if (isPreview) {
+                items(listOf(DeferralRequest(course = "CS101", userId = "student_1", status = "accepted", requestedDate = "12/25/2023"))) { DeferralRequestItem(it, showStudent = true) }
+            } else {
+                items(approvedRequests) { DeferralRequestItem(it, showStudent = true) }
+            }
+        }
+    }
+}
+
+@Composable
+fun AdminDashboard(
+    user: UserProfile,
+    onNavigateToNotifications: () -> Unit
+) {
+    var unreadCount by remember { mutableIntStateOf(0) }
+    var allRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+
+    val isPreview = LocalInspectionMode.current
+    LaunchedEffect(user.uid) {
+        if (!isPreview) {
+            val db = FirebaseFirestore.getInstance()
+            db.collection("Notifications").whereEqualTo("userId", user.uid).whereEqualTo("read", false)
+                .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
+
+            db.collection("deferralRequests")
+                .orderBy("timestamp", Query.Direction.DESCENDING)
+                .limit(50)
+                .addSnapshotListener { snapshot, _ ->
+                    allRequests = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                }
+        }
+    }
+
+    Scaffold { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(top = 24.dp)
+        ) {
+            item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
+            item { 
+                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("System Overview", fontWeight = FontWeight.Bold)
+                        Text("Active Requests: ${if (isPreview) 15 else allRequests.size}")
+                        Text("Pending: ${if (isPreview) 5 else allRequests.count { it.status == "pending" }}")
+                    }
+                }
+            }
+            item { Text("Recent Activity", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            if (isPreview) {
+                items(listOf(DeferralRequest(course = "CS101", userId = "student_1", status = "pending"))) { DeferralRequestItem(it, showStudent = true) }
+            } else {
+                items(allRequests) { DeferralRequestItem(it, showStudent = true) }
+            }
+        }
+    }
+}
+
+@Composable
+fun DeferralRequestItem(request: DeferralRequest, showStudent: Boolean = false) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(text = request.course.ifEmpty { "General Request" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 val statusColor = when(request.status.lowercase()) {
-                    "accepted" -> Color(0xFF4CAF50) // Green
+                    "accepted" -> Color(0xFF4CAF50)
                     "pending" -> MaterialTheme.colorScheme.secondary
                     else -> MaterialTheme.colorScheme.error
                 }
-                
-                Text(
-                    text = "Status: ${request.status.uppercase()}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = statusColor,
-                    fontWeight = FontWeight.Bold
-                )
+                Text(text = request.status.uppercase(), style = MaterialTheme.typography.labelLarge, color = statusColor, fontWeight = FontWeight.Bold)
+            }
+            if (showStudent) {
+                Text("Student: ${request.userId.take(8)}...", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            }
+            if (request.requestedDate.isNotEmpty()) {
+                Text("Date: ${request.requestedDate}", style = MaterialTheme.typography.bodySmall)
             }
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Reason: ${request.reason}",
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2
-            )
+            Text(text = "Reason: ${request.reason}", style = MaterialTheme.typography.bodyMedium, maxLines = 2)
             if (request.fileName != null) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Attached: ${request.fileName}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.Gray
-                )
+                Text(text = "Attached: ${request.fileName}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
             }
         }
     }
 }
 
 @Composable
-fun CourseItem(course: CourseInfo) {
-    OutlinedCard(
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth()
-        ) {
-            Text(
-                text = course.courseName,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Professor: ${course.professorName}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.Gray
-            )
+fun CourseItem(course: CourseInfo, onRemove: () -> Unit) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = course.courseName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(text = "Professor: ${course.professorName}", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+            }
+            IconButton(onClick = onRemove) {
+                Icon(imageVector = Icons.Default.Delete, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error)
+            }
         }
     }
 }
 
-@Preview(showBackground = true)
 @Composable
-fun DashboardScreenPreview() {
+fun AddCourseDialog(userUid: String, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var prof by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add New Class") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Course Name") })
+                OutlinedTextField(value = prof, onValueChange = { prof = it }, label = { Text("Professor Email") })
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (name.isNotBlank()) {
+                    FirebaseFirestore.getInstance().collection("users").document(userUid)
+                        .collection("courses").add(mapOf("courseName" to name, "professorName" to prof))
+                    onDismiss()
+                }
+            }) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Preview(showBackground = true, name = "Student Dashboard")
+@Composable
+fun StudentDashboardPreview() {
     AppTheme(dynamicColor = false) {
         Surface {
             DashboardScreen(
-                user = UserProfile(
-                    uid = "123",
-                    email = "student@example.com",
-                    role = "student"
-                ),
+                user = UserProfile(uid = "123", email = "student@example.com", role = "student"),
+                onNavigateToDeferralForm = {},
+                onNavigateToNotifications = {}
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "Faculty Dashboard")
+@Composable
+fun FacultyDashboardPreview() {
+    AppTheme(dynamicColor = false) {
+        Surface {
+            DashboardScreen(
+                user = UserProfile(uid = "456", email = "faculty@example.com", role = "faculty"),
+                onNavigateToDeferralForm = {},
+                onNavigateToNotifications = {}
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "Proctor Dashboard")
+@Composable
+fun ProctorDashboardPreview() {
+    AppTheme(dynamicColor = false) {
+        Surface {
+            DashboardScreen(
+                user = UserProfile(uid = "789", email = "proctor@example.com", role = "proctor"),
+                onNavigateToDeferralForm = {},
+                onNavigateToNotifications = {}
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, name = "Admin Dashboard")
+@Composable
+fun AdminDashboardPreview() {
+    AppTheme(dynamicColor = false) {
+        Surface {
+            DashboardScreen(
+                user = UserProfile(uid = "000", email = "admin@example.com", role = "admin"),
                 onNavigateToDeferralForm = {},
                 onNavigateToNotifications = {}
             )
