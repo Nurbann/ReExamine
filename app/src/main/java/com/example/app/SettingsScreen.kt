@@ -12,15 +12,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
+import androidx.compose.runtime.saveable.rememberSaveable
 
 @Composable
 fun SettingsScreen(
     onSignOut: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
-    var emailNotifications by remember { mutableStateOf(true) }
-    var inAppNotifications by remember { mutableStateOf(true) }
-    var pushNotifications by remember { mutableStateOf(false) }
+    var emailNotifications by rememberSaveable { mutableStateOf(false) }
+    var inAppNotifications by rememberSaveable { mutableStateOf(false) }
+    var pushNotifications by rememberSaveable { mutableStateOf(false) }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
