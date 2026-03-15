@@ -39,6 +39,13 @@ data class CourseInfo(
     val professorName: String = ""
 )
 
+data class ProctorAvailability(
+    val id: String = "",
+    val date: String = "",
+    val startTime: String = "",
+    val endTime: String = ""
+)
+
 @Composable
 fun DashboardScreen(
     user: UserProfile,
@@ -236,7 +243,22 @@ fun FacultyDashboard(
             } else if (isPreview) {
                  items(listOf(DeferralRequest(course = "CS101", userId = "student_1", status = "pending", reason = "Medical"))) { DeferralRequestItem(it, showStudent = true) }
             } else {
-                items(requestsForReview) { DeferralRequestItem(it, showStudent = true) }
+                items(requestsForReview) { request ->
+                    DeferralRequestItem(
+                        request = request,
+                        showStudent = true,
+                        onAccept = {
+                            FirebaseFirestore.getInstance().collection("deferralRequests")
+                                .document(request.id)
+                                .update("status", "accepted")
+                        },
+                        onDeny = {
+                            FirebaseFirestore.getInstance().collection("deferralRequests")
+                                .document(request.id)
+                                .update("status", "denied")
+                        }
+                    )
+                }
             }
         }
     }
@@ -249,6 +271,8 @@ fun ProctorDashboard(
 ) {
     var unreadCount by remember { mutableIntStateOf(0) }
     var approvedRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+    var myAvailability by remember { mutableStateOf<List<ProctorAvailability>>(emptyList()) }
+    var showAddAvailabilityDialog by remember { mutableStateOf(false) }
 
     val isPreview = LocalInspectionMode.current
     LaunchedEffect(user.uid) {
@@ -264,7 +288,21 @@ fun ProctorDashboard(
                         doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
                     } ?: emptyList()
                 }
+
+            db.collection("users").document(user.uid).collection("availability")
+                .addSnapshotListener { snapshot, _ ->
+                    myAvailability = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(ProctorAvailability::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                }
         }
+    }
+
+    if (showAddAvailabilityDialog) {
+        AddAvailabilityDialog(
+            userUid = user.uid,
+            onDismiss = { showAddAvailabilityDialog = false }
+        )
     }
 
     Scaffold { padding ->
@@ -274,6 +312,26 @@ fun ProctorDashboard(
             contentPadding = PaddingValues(top = 24.dp)
         ) {
             item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
+            
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("My Availability", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = { showAddAvailabilityDialog = true }) { Icon(Icons.Default.Add, "Add Availability") }
+                }
+            }
+            if (myAvailability.isEmpty() && !isPreview) {
+                item { Text("No availability set.", color = Color.Gray) }
+            } else if (isPreview) {
+                items(listOf(ProctorAvailability(date = "2023-12-25", startTime = "09:00", endTime = "12:00"))) { AvailabilityItem(it, {}) }
+            } else {
+                items(myAvailability) { availability ->
+                    AvailabilityItem(availability, onRemove = {
+                        FirebaseFirestore.getInstance().collection("users").document(user.uid)
+                            .collection("availability").document(availability.id).delete()
+                    })
+                }
+            }
+
             item { Text("Upcoming Scheduled Exams", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             if (approvedRequests.isEmpty() && !isPreview) {
                 item { Text("No approved deferrals to proctor.", color = Color.Gray) }
@@ -339,7 +397,12 @@ fun AdminDashboard(
 }
 
 @Composable
-fun DeferralRequestItem(request: DeferralRequest, showStudent: Boolean = false) {
+fun DeferralRequestItem(
+    request: DeferralRequest,
+    showStudent: Boolean = false,
+    onAccept: (() -> Unit)? = null,
+    onDeny: (() -> Unit)? = null
+) {
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -362,8 +425,79 @@ fun DeferralRequestItem(request: DeferralRequest, showStudent: Boolean = false) 
             if (request.fileName != null) {
                 Text(text = "Attached: ${request.fileName}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
             }
+
+            if (onAccept != null || onDeny != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onDeny != null) {
+                        TextButton(
+                            onClick = onDeny,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            Text("Deny")
+                        }
+                    }
+                    if (onAccept != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onAccept,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
+                        ) {
+                            Text("Accept")
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+fun AvailabilityItem(availability: ProctorAvailability, onRemove: () -> Unit) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = availability.date, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(text = "${availability.startTime} - ${availability.endTime}", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+            }
+            IconButton(onClick = onRemove) {
+                Icon(imageVector = Icons.Default.Delete, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+@Composable
+fun AddAvailabilityDialog(userUid: String, onDismiss: () -> Unit) {
+    var date by remember { mutableStateOf("") }
+    var startTime by remember { mutableStateOf("") }
+    var endTime by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Availability") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Date (YYYY-MM-DD)") })
+                OutlinedTextField(value = startTime, onValueChange = { startTime = it }, label = { Text("Start Time (HH:mm)") })
+                OutlinedTextField(value = endTime, onValueChange = { endTime = it }, label = { Text("End Time (HH:mm)") })
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (date.isNotBlank() && startTime.isNotBlank() && endTime.isNotBlank()) {
+                    FirebaseFirestore.getInstance().collection("users").document(userUid)
+                        .collection("availability").add(mapOf("date" to date, "startTime" to startTime, "endTime" to endTime))
+                    onDismiss()
+                }
+            }) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
