@@ -20,7 +20,10 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.Query
 
-// Updated data model to match DeferralForm.kt
+/**
+ * Data model for a deferral request.
+ * Matches the structure used in DeferralForm.kt.
+ */
 data class DeferralRequest(
     val id: String = "",
     val userId: String = "",
@@ -29,16 +32,22 @@ data class DeferralRequest(
     val professorEmail: String = "",
     val requestedDate: String = "",
     val reason: String = "",
-    val status: String = "pending",
+    val status: String = "pending", // Can be pending, accepted, or denied
     val fileName: String? = null
 )
 
+/**
+ * Simplified course information for student tracking.
+ */
 data class CourseInfo(
     val id: String = "",
     val courseName: String = "",
     val professorName: String = ""
 )
 
+/**
+ * Data model for proctor's available time slots.
+ */
 data class ProctorAvailability(
     val id: String = "",
     val date: String = "",
@@ -46,6 +55,9 @@ data class ProctorAvailability(
     val endTime: String = ""
 )
 
+/**
+ * Data model for exam rooms managed by admins.
+ */
 data class RoomInfo(
     val id: String = "",
     val roomNumber: String = "",
@@ -55,6 +67,10 @@ data class RoomInfo(
     val capacity: String = ""
 )
 
+/**
+ * Main entry point for the Dashboard.
+ * Routes the user to the appropriate dashboard based on their role.
+ */
 @Composable
 fun DashboardScreen(
     user: UserProfile,
@@ -71,6 +87,10 @@ fun DashboardScreen(
     }
 }
 
+/**
+ * Reusable header component for all dashboards.
+ * Displays the title and a notification icon with an unread badge.
+ */
 @Composable
 fun DashboardHeader(
     title: String,
@@ -102,6 +122,10 @@ fun DashboardHeader(
     }
 }
 
+/**
+ * Dashboard for students.
+ * Allows viewing requests, managing classes, and initiating new deferrals.
+ */
 @Composable
 fun StudentDashboard(
     user: UserProfile,
@@ -118,11 +142,14 @@ fun StudentDashboard(
     LaunchedEffect(user.uid) {
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
+            
+            // Listen for unread notifications
             db.collection("Notifications")
                 .whereEqualTo("userId", user.uid)
                 .whereEqualTo("read", false)
                 .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
 
+            // Listen for pending deferral requests
             db.collection("deferralRequests")
                 .whereEqualTo("userId", user.uid)
                 .whereEqualTo("status", "pending")
@@ -132,6 +159,7 @@ fun StudentDashboard(
                     } ?: emptyList()
                 }
 
+            // Listen for accepted deferral requests
             db.collection("deferralRequests")
                 .whereEqualTo("userId", user.uid)
                 .whereEqualTo("status", "accepted")
@@ -141,6 +169,7 @@ fun StudentDashboard(
                     } ?: emptyList()
                 }
 
+            // Listen for student's enrolled courses
             db.collection("users").document(user.uid).collection("courses")
                 .addSnapshotListener { snapshot, _ ->
                     currentCourses = snapshot?.documents?.mapNotNull { doc ->
@@ -213,6 +242,10 @@ fun StudentDashboard(
     }
 }
 
+/**
+ * Dashboard for faculty members.
+ * Allows reviewing pending requests for their courses and viewing scheduled exam rooms.
+ */
 @Composable
 fun FacultyDashboard(
     user: UserProfile,
@@ -226,9 +259,12 @@ fun FacultyDashboard(
     LaunchedEffect(user.email) {
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
+            
+            // Listen for unread notifications
             db.collection("Notifications").whereEqualTo("userId", user.uid).whereEqualTo("read", false)
                 .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
 
+            // Listen for requests sent to this professor
             db.collection("deferralRequests")
                 .whereEqualTo("professorEmail", user.email)
                 .whereEqualTo("status", "pending")
@@ -238,6 +274,7 @@ fun FacultyDashboard(
                     } ?: emptyList()
                 }
 
+            // Listen for all scheduled rooms
             db.collection("rooms")
                 .addSnapshotListener { snapshot, _ ->
                     availableRooms = snapshot?.documents?.mapNotNull { doc ->
@@ -293,6 +330,10 @@ fun FacultyDashboard(
     }
 }
 
+/**
+ * Dashboard for proctors.
+ * Allows managing personal availability and viewing approved requests to proctor.
+ */
 @Composable
 fun ProctorDashboard(
     user: UserProfile,
@@ -307,9 +348,12 @@ fun ProctorDashboard(
     LaunchedEffect(user.uid) {
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
+            
+            // Listen for unread notifications
             db.collection("Notifications").whereEqualTo("userId", user.uid).whereEqualTo("read", false)
                 .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
 
+            // Listen for all accepted requests (any proctor can view/claim)
             db.collection("deferralRequests")
                 .whereEqualTo("status", "accepted")
                 .addSnapshotListener { snapshot, _ ->
@@ -318,6 +362,7 @@ fun ProctorDashboard(
                     } ?: emptyList()
                 }
 
+            // Listen for proctor's custom availability slots
             db.collection("users").document(user.uid).collection("availability")
                 .addSnapshotListener { snapshot, _ ->
                     myAvailability = snapshot?.documents?.mapNotNull { doc ->
@@ -373,6 +418,10 @@ fun ProctorDashboard(
     }
 }
 
+/**
+ * Dashboard for admins.
+ * Provides system overview, room management, and proctor management.
+ */
 @Composable
 fun AdminDashboard(
     user: UserProfile,
@@ -387,18 +436,20 @@ fun AdminDashboard(
     LaunchedEffect(user.uid) {
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
+            
+            // Listen for unread notifications
             db.collection("Notifications").whereEqualTo("userId", user.uid).whereEqualTo("read", false)
                 .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
 
+            // Listen for all deferral requests
             db.collection("deferralRequests")
-                .orderBy("timestamp", Query.Direction.DESCENDING)
-                .limit(50)
                 .addSnapshotListener { snapshot, _ ->
                     allRequests = snapshot?.documents?.mapNotNull { doc ->
                         doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
                     } ?: emptyList()
                 }
 
+            // Listen for all created rooms
             db.collection("rooms")
                 .addSnapshotListener { snapshot, _ ->
                     rooms = snapshot?.documents?.mapNotNull { doc ->
@@ -419,16 +470,28 @@ fun AdminDashboard(
             contentPadding = PaddingValues(top = 24.dp)
         ) {
             item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
+            
+            // Overview stats card
             item { 
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("System Overview", fontWeight = FontWeight.Bold)
-                        Text("Active Requests: ${if (isPreview) 15 else allRequests.size}")
-                        Text("Pending: ${if (isPreview) 5 else allRequests.count { it.status == "pending" }}")
+                        Text("System Overview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text("Active Requests", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                Text("${if (isPreview) 12 else allRequests.count { it.status == "accepted" }}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            }
+                            Column {
+                                Text("Pending Requests", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                Text("${if (isPreview) 5 else allRequests.count { it.status == "pending" }}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
                     }
                 }
             }
 
+            // Room management section
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Managed Rooms", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -450,6 +513,10 @@ fun AdminDashboard(
     }
 }
 
+/**
+ * Card component to display a single deferral request.
+ * Optionally shows student info and action buttons (Accept/Deny).
+ */
 @Composable
 fun DeferralRequestItem(
     request: DeferralRequest,
@@ -461,6 +528,8 @@ fun DeferralRequestItem(
         Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(text = request.course.ifEmpty { "General Request" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                
+                // Status badge with dynamic coloring
                 val statusColor = when(request.status.lowercase()) {
                     "accepted" -> Color(0xFF4CAF50)
                     "pending" -> MaterialTheme.colorScheme.secondary
@@ -480,6 +549,7 @@ fun DeferralRequestItem(
                 Text(text = "Attached: ${request.fileName}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
             }
 
+            // Conditional action buttons
             if (onAccept != null || onDeny != null) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
@@ -510,6 +580,9 @@ fun DeferralRequestItem(
     }
 }
 
+/**
+ * Card component for proctor availability slots.
+ */
 @Composable
 fun AvailabilityItem(availability: ProctorAvailability, onRemove: () -> Unit) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
@@ -525,6 +598,9 @@ fun AvailabilityItem(availability: ProctorAvailability, onRemove: () -> Unit) {
     }
 }
 
+/**
+ * Dialog for proctors to add new availability.
+ */
 @Composable
 fun AddAvailabilityDialog(userUid: String, onDismiss: () -> Unit) {
     var date by remember { mutableStateOf("") }
@@ -554,6 +630,9 @@ fun AddAvailabilityDialog(userUid: String, onDismiss: () -> Unit) {
     )
 }
 
+/**
+ * Card component for displaying exam room details.
+ */
 @Composable
 fun RoomItem(room: RoomInfo, onRemove: (() -> Unit)? = null) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
@@ -573,6 +652,9 @@ fun RoomItem(room: RoomInfo, onRemove: (() -> Unit)? = null) {
     }
 }
 
+/**
+ * Dialog for admins to setup a new exam room.
+ */
 @Composable
 fun AddRoomDialog(onDismiss: () -> Unit) {
     var roomNumber by remember { mutableStateOf("") }
@@ -613,6 +695,9 @@ fun AddRoomDialog(onDismiss: () -> Unit) {
     )
 }
 
+/**
+ * Card component for course items.
+ */
 @Composable
 fun CourseItem(course: CourseInfo, onRemove: () -> Unit) {
     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
@@ -628,6 +713,9 @@ fun CourseItem(course: CourseInfo, onRemove: () -> Unit) {
     }
 }
 
+/**
+ * Dialog for students to add courses to their profile.
+ */
 @Composable
 fun AddCourseDialog(userUid: String, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
@@ -653,6 +741,8 @@ fun AddCourseDialog(userUid: String, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
+// Preview sections for IDE development
 
 @Preview(showBackground = true, name = "Student Dashboard")
 @Composable
