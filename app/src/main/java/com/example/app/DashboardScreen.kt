@@ -46,6 +46,15 @@ data class ProctorAvailability(
     val endTime: String = ""
 )
 
+data class RoomInfo(
+    val id: String = "",
+    val roomNumber: String = "",
+    val date: String = "",
+    val startTime: String = "",
+    val endTime: String = "",
+    val capacity: String = ""
+)
+
 @Composable
 fun DashboardScreen(
     user: UserProfile,
@@ -211,6 +220,7 @@ fun FacultyDashboard(
 ) {
     var unreadCount by remember { mutableIntStateOf(0) }
     var requestsForReview by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+    var availableRooms by remember { mutableStateOf<List<RoomInfo>>(emptyList()) }
 
     val isPreview = LocalInspectionMode.current
     LaunchedEffect(user.email) {
@@ -227,6 +237,13 @@ fun FacultyDashboard(
                         doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
                     } ?: emptyList()
                 }
+
+            db.collection("rooms")
+                .addSnapshotListener { snapshot, _ ->
+                    availableRooms = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(RoomInfo::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                }
         }
     }
 
@@ -237,6 +254,18 @@ fun FacultyDashboard(
             contentPadding = PaddingValues(top = 24.dp)
         ) {
             item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
+            
+            item { Text("Scheduled Rooms", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            if (availableRooms.isEmpty() && !isPreview) {
+                item { Text("No rooms scheduled yet.", color = Color.Gray) }
+            } else if (isPreview) {
+                items(listOf(RoomInfo(roomNumber = "A101", date = "12/25/2025", startTime = "10:00", endTime = "12:00", capacity = "30"))) { RoomItem(it) }
+            } else {
+                items(availableRooms) { room ->
+                    RoomItem(room)
+                }
+            }
+
             item { Text("Requests for Review", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             if (requestsForReview.isEmpty() && !isPreview) {
                 item { Text("No pending requests for your courses.", color = Color.Gray) }
@@ -322,7 +351,7 @@ fun ProctorDashboard(
             if (myAvailability.isEmpty() && !isPreview) {
                 item { Text("No availability set.", color = Color.Gray) }
             } else if (isPreview) {
-                items(listOf(ProctorAvailability(date = "2023-12-25", startTime = "09:00", endTime = "12:00"))) { AvailabilityItem(it, {}) }
+                items(listOf(ProctorAvailability(date = "12/25/2025", startTime = "09:00", endTime = "12:00"))) { AvailabilityItem(it, {}) }
             } else {
                 items(myAvailability) { availability ->
                     AvailabilityItem(availability, onRemove = {
@@ -351,6 +380,8 @@ fun AdminDashboard(
 ) {
     var unreadCount by remember { mutableIntStateOf(0) }
     var allRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+    var rooms by remember { mutableStateOf<List<RoomInfo>>(emptyList()) }
+    var showAddRoomDialog by remember { mutableStateOf(false) }
 
     val isPreview = LocalInspectionMode.current
     LaunchedEffect(user.uid) {
@@ -367,7 +398,18 @@ fun AdminDashboard(
                         doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
                     } ?: emptyList()
                 }
+
+            db.collection("rooms")
+                .addSnapshotListener { snapshot, _ ->
+                    rooms = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(RoomInfo::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                }
         }
+    }
+
+    if (showAddRoomDialog) {
+        AddRoomDialog(onDismiss = { showAddRoomDialog = false })
     }
 
     Scaffold { padding ->
@@ -386,11 +428,23 @@ fun AdminDashboard(
                     }
                 }
             }
-            item { Text("Recent Activity", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-            if (isPreview) {
-                items(listOf(DeferralRequest(course = "CS101", userId = "student_1", status = "pending"))) { DeferralRequestItem(it, showStudent = true) }
+
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Managed Rooms", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = { showAddRoomDialog = true }) { Icon(Icons.Default.Add, "Add Room") }
+                }
+            }
+            if (rooms.isEmpty() && !isPreview) {
+                item { Text("No rooms created.", color = Color.Gray) }
+            } else if (isPreview) {
+                items(listOf(RoomInfo(roomNumber = "A101", date = "12/25/2025", startTime = "10:00", endTime = "12:00", capacity = "30"))) { RoomItem(it, onRemove = {}) }
             } else {
-                items(allRequests) { DeferralRequestItem(it, showStudent = true) }
+                items(rooms) { room ->
+                    RoomItem(room, onRemove = {
+                        FirebaseFirestore.getInstance().collection("rooms").document(room.id).delete()
+                    })
+                }
             }
         }
     }
@@ -482,7 +536,7 @@ fun AddAvailabilityDialog(userUid: String, onDismiss: () -> Unit) {
         title = { Text("Add Availability") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Date (YYYY-MM-DD)") })
+                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Date (MM/DD/YYYY)") })
                 OutlinedTextField(value = startTime, onValueChange = { startTime = it }, label = { Text("Start Time (HH:mm)") })
                 OutlinedTextField(value = endTime, onValueChange = { endTime = it }, label = { Text("End Time (HH:mm)") })
             }
@@ -495,6 +549,65 @@ fun AddAvailabilityDialog(userUid: String, onDismiss: () -> Unit) {
                     onDismiss()
                 }
             }) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+fun RoomItem(room: RoomInfo, onRemove: (() -> Unit)? = null) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "Room: ${room.roomNumber}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(text = "Date: ${room.date}", style = MaterialTheme.typography.bodyMedium)
+                Text(text = "Time: ${room.startTime} - ${room.endTime}", style = MaterialTheme.typography.bodyMedium)
+                Text(text = "Capacity: ${room.capacity}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            }
+            if (onRemove != null) {
+                IconButton(onClick = onRemove) {
+                    Icon(imageVector = Icons.Default.Delete, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AddRoomDialog(onDismiss: () -> Unit) {
+    var roomNumber by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf("") }
+    var startTime by remember { mutableStateOf("") }
+    var endTime by remember { mutableStateOf("") }
+    var capacity by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Setup New Room") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = roomNumber, onValueChange = { roomNumber = it }, label = { Text("Room Number") })
+                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Date (MM/DD/YYYY)") })
+                OutlinedTextField(value = startTime, onValueChange = { startTime = it }, label = { Text("Start Time (HH:mm)") })
+                OutlinedTextField(value = endTime, onValueChange = { endTime = it }, label = { Text("End Time (HH:mm)") })
+                OutlinedTextField(value = capacity, onValueChange = { capacity = it }, label = { Text("Capacity") })
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (roomNumber.isNotBlank() && date.isNotBlank() && startTime.isNotBlank() && endTime.isNotBlank()) {
+                    FirebaseFirestore.getInstance().collection("rooms").add(
+                        mapOf(
+                            "roomNumber" to roomNumber,
+                            "date" to date,
+                            "startTime" to startTime,
+                            "endTime" to endTime,
+                            "capacity" to capacity
+                        )
+                    )
+                    onDismiss()
+                }
+            }) { Text("Create") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
