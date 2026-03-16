@@ -1,5 +1,10 @@
 package com.example.app
 
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -32,8 +38,13 @@ data class DeferralRequest(
     val professorEmail: String = "",
     val requestedDate: String = "",
     val reason: String = "",
-    val status: String = "pending", // Can be pending, accepted, or denied
-    val fileName: String? = null
+    val status: String = "pending", // Can be pending, accepted, denied, or scheduled
+    val fileName: String? = null,
+    val roomNumber: String = "",
+    val scheduledDate: String = "",
+    val startTime: String = "",
+    val endTime: String = "",
+    val examFileName: String = ""
 )
 
 /**
@@ -159,14 +170,14 @@ fun StudentDashboard(
                     } ?: emptyList()
                 }
 
-            // Listen for accepted deferral requests
+            // Listen for accepted or scheduled deferral requests
             db.collection("deferralRequests")
                 .whereEqualTo("userId", user.uid)
-                .whereEqualTo("status", "accepted")
                 .addSnapshotListener { snapshot, _ ->
-                    acceptedRequests = snapshot?.documents?.mapNotNull { doc ->
+                    val all = snapshot?.documents?.mapNotNull { doc ->
                         doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
                     } ?: emptyList()
+                    acceptedRequests = all.filter { it.status == "accepted" || it.status == "scheduled" }
                 }
 
             // Listen for student's enrolled courses
@@ -211,11 +222,11 @@ fun StudentDashboard(
                 items(pendingRequests) { DeferralRequestItem(it) }
             }
 
-            item { Text("Accepted Requests", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            item { Text("Accepted & Scheduled", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             if (acceptedRequests.isEmpty() && !isPreview) {
                 item { Text("No accepted requests.", color = Color.Gray) }
             } else if (isPreview) {
-                items(listOf(DeferralRequest(course = "MATH202", status = "accepted", reason = "Family Emergency"))) { DeferralRequestItem(it) }
+                items(listOf(DeferralRequest(course = "MATH202", status = "scheduled", reason = "Family Emergency", roomNumber = "A101", startTime = "10:00", endTime = "12:00", scheduledDate = "12/25/2025"))) { DeferralRequestItem(it) }
             } else {
                 items(acceptedRequests) { DeferralRequestItem(it) }
             }
@@ -244,7 +255,7 @@ fun StudentDashboard(
 
 /**
  * Dashboard for faculty members.
- * Allows reviewing pending requests for their courses and viewing scheduled exam rooms.
+ * Allows reviewing pending requests, booking rooms for accepted requests, and uploading exams.
  */
 @Composable
 fun FacultyDashboard(
@@ -253,7 +264,10 @@ fun FacultyDashboard(
 ) {
     var unreadCount by remember { mutableIntStateOf(0) }
     var requestsForReview by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+    var acceptedRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+    var scheduledExams by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
     var availableRooms by remember { mutableStateOf<List<RoomInfo>>(emptyList()) }
+    var selectedRequestForBooking by remember { mutableStateOf<DeferralRequest?>(null) }
 
     val isPreview = LocalInspectionMode.current
     LaunchedEffect(user.email) {
@@ -267,11 +281,14 @@ fun FacultyDashboard(
             // Listen for requests sent to this professor
             db.collection("deferralRequests")
                 .whereEqualTo("professorEmail", user.email)
-                .whereEqualTo("status", "pending")
                 .addSnapshotListener { snapshot, _ ->
-                    requestsForReview = snapshot?.documents?.mapNotNull { doc ->
+                    val all = snapshot?.documents?.mapNotNull { doc ->
                         doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
                     } ?: emptyList()
+                    
+                    requestsForReview = all.filter { it.status == "pending" }
+                    acceptedRequests = all.filter { it.status == "accepted" }
+                    scheduledExams = all.filter { it.status == "scheduled" }
                 }
 
             // Listen for all scheduled rooms
@@ -284,6 +301,39 @@ fun FacultyDashboard(
         }
     }
 
+    if (selectedRequestForBooking != null) {
+        BookExamDialog(
+            request = selectedRequestForBooking!!,
+            rooms = availableRooms,
+            onDismiss = { selectedRequestForBooking = null },
+            onBook = { roomId, roomNum, date, start, end, file ->
+                val db = FirebaseFirestore.getInstance()
+                // Update deferral request
+                db.collection("deferralRequests")
+                    .document(selectedRequestForBooking!!.id)
+                    .update(mapOf(
+                        "roomNumber" to roomNum,
+                        "scheduledDate" to date,
+                        "startTime" to start,
+                        "endTime" to end,
+                        "examFileName" to file,
+                        "status" to "scheduled"
+                    ))
+
+                // Update room capacity
+                db.collection("rooms").document(roomId).get().addOnSuccessListener { doc ->
+                    val currentCapStr = doc.getString("capacity") ?: "0"
+                    val currentCap = currentCapStr.toIntOrNull() ?: 0
+                    if (currentCap > 0) {
+                        db.collection("rooms").document(roomId).update("capacity", (currentCap - 1).toString())
+                    }
+                }
+                
+                selectedRequestForBooking = null
+            }
+        )
+    }
+
     Scaffold { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
@@ -292,22 +342,9 @@ fun FacultyDashboard(
         ) {
             item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
             
-            item { Text("Scheduled Rooms", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-            if (availableRooms.isEmpty() && !isPreview) {
-                item { Text("No rooms scheduled yet.", color = Color.Gray) }
-            } else if (isPreview) {
-                items(listOf(RoomInfo(roomNumber = "A101", date = "12/25/2025", startTime = "10:00", endTime = "12:00", capacity = "30"))) { RoomItem(it) }
-            } else {
-                items(availableRooms) { room ->
-                    RoomItem(room)
-                }
-            }
-
             item { Text("Requests for Review", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             if (requestsForReview.isEmpty() && !isPreview) {
-                item { Text("No pending requests for your courses.", color = Color.Gray) }
-            } else if (isPreview) {
-                 items(listOf(DeferralRequest(course = "CS101", userId = "student_1", status = "pending", reason = "Medical"))) { DeferralRequestItem(it, showStudent = true) }
+                item { Text("No pending requests.", color = Color.Gray) }
             } else {
                 items(requestsForReview) { request ->
                     DeferralRequestItem(
@@ -324,6 +361,28 @@ fun FacultyDashboard(
                                 .update("status", "denied")
                         }
                     )
+                }
+            }
+
+            item { Text("Accepted (Awaiting Booking)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            if (acceptedRequests.isEmpty() && !isPreview) {
+                item { Text("No accepted requests to book.", color = Color.Gray) }
+            } else {
+                items(acceptedRequests) { request ->
+                    DeferralRequestItem(
+                        request = request,
+                        showStudent = true,
+                        onBook = { selectedRequestForBooking = request }
+                    )
+                }
+            }
+
+            item { Text("Scheduled & Booked Exams", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            if (scheduledExams.isEmpty() && !isPreview) {
+                item { Text("No exams booked yet.", color = Color.Gray) }
+            } else {
+                items(scheduledExams) { request ->
+                    DeferralRequestItem(request = request, showStudent = true)
                 }
             }
         }
@@ -353,13 +412,13 @@ fun ProctorDashboard(
             db.collection("Notifications").whereEqualTo("userId", user.uid).whereEqualTo("read", false)
                 .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
 
-            // Listen for all accepted requests (any proctor can view/claim)
+            // Listen for all accepted/scheduled requests
             db.collection("deferralRequests")
-                .whereEqualTo("status", "accepted")
                 .addSnapshotListener { snapshot, _ ->
-                    approvedRequests = snapshot?.documents?.mapNotNull { doc ->
+                    val all = snapshot?.documents?.mapNotNull { doc ->
                         doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
                     } ?: emptyList()
+                    approvedRequests = all.filter { it.status == "accepted" || it.status == "scheduled" }
                 }
 
             // Listen for proctor's custom availability slots
@@ -480,7 +539,7 @@ fun AdminDashboard(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column {
                                 Text("Active Requests", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                Text("${if (isPreview) 12 else allRequests.count { it.status == "accepted" }}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text("${if (isPreview) 12 else allRequests.count { it.status == "accepted" || it.status == "scheduled" }}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             }
                             Column {
                                 Text("Pending Requests", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
@@ -515,14 +574,15 @@ fun AdminDashboard(
 
 /**
  * Card component to display a single deferral request.
- * Optionally shows student info and action buttons (Accept/Deny).
+ * Optionally shows student info and action buttons (Accept/Deny/Book).
  */
 @Composable
 fun DeferralRequestItem(
     request: DeferralRequest,
     showStudent: Boolean = false,
     onAccept: (() -> Unit)? = null,
-    onDeny: (() -> Unit)? = null
+    onDeny: (() -> Unit)? = null,
+    onBook: (() -> Unit)? = null
 ) {
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
@@ -531,6 +591,7 @@ fun DeferralRequestItem(
                 
                 // Status badge with dynamic coloring
                 val statusColor = when(request.status.lowercase()) {
+                    "scheduled" -> Color(0xFF2196F3)
                     "accepted" -> Color(0xFF4CAF50)
                     "pending" -> MaterialTheme.colorScheme.secondary
                     else -> MaterialTheme.colorScheme.error
@@ -541,16 +602,40 @@ fun DeferralRequestItem(
                 Text("Student: ${request.userId.take(8)}...", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
             }
             if (request.requestedDate.isNotEmpty()) {
-                Text("Date: ${request.requestedDate}", style = MaterialTheme.typography.bodySmall)
+                Text("Requested Date: ${request.requestedDate}", style = MaterialTheme.typography.bodySmall)
             }
+            
+            // Show booking info if available
+            if (request.roomNumber.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Place, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(4.dp))
+                    val dateText = if (request.scheduledDate.isNotEmpty()) " (${request.scheduledDate})" else ""
+                    Text("Room: ${request.roomNumber}$dateText", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Time: ${request.startTime} - ${request.endTime}", style = MaterialTheme.typography.bodySmall)
+                }
+                if (request.examFileName.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Exam: ${request.examFileName}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = "Reason: ${request.reason}", style = MaterialTheme.typography.bodyMedium, maxLines = 2)
             if (request.fileName != null) {
-                Text(text = "Attached: ${request.fileName}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                Text(text = "Attached Doc: ${request.fileName}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
             }
 
             // Conditional action buttons
-            if (onAccept != null || onDeny != null) {
+            if (onAccept != null || onDeny != null || onBook != null) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -572,6 +657,17 @@ fun DeferralRequestItem(
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
                         ) {
                             Text("Accept")
+                        }
+                    }
+                    if (onBook != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onBook,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        ) {
+                            Icon(Icons.Default.EditCalendar, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Book Room")
                         }
                     }
                 }
@@ -627,6 +723,125 @@ fun AddAvailabilityDialog(userUid: String, onDismiss: () -> Unit) {
             }) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+/**
+ * Dialog for faculty to book an exam room, set time limit, and upload exam.
+ */
+@Composable
+fun BookExamDialog(
+    request: DeferralRequest,
+    rooms: List<RoomInfo>,
+    onDismiss: () -> Unit,
+    onBook: (roomId: String, roomNumber: String, scheduledDate: String, startTime: String, endTime: String, examFileName: String) -> Unit
+) {
+    val context = LocalContext.current
+    var selectedRoomInfo by remember { mutableStateOf<RoomInfo?>(null) }
+    var startTime by remember { mutableStateOf("") }
+    var endTime by remember { mutableStateOf("") }
+    var examFileName by remember { mutableStateOf("") }
+    var isUploading by remember { mutableStateOf(false) }
+
+    // Filter rooms to only show those with available capacity
+    val selectableRooms = rooms.filter { (it.capacity.toIntOrNull() ?: 0) > 0 }
+
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let {
+            isUploading = true
+            val cursor = context.contentResolver.query(it, null, null, null, null)
+            cursor?.use { c ->
+                val nameIndex = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIndex != -1 && c.moveToFirst()) {
+                    examFileName = c.getString(nameIndex)
+                }
+            }
+            if (examFileName.isEmpty()) {
+                examFileName = it.path?.substringAfterLast('/') ?: "exam_file"
+            }
+            isUploading = false
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Book Exam Room") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Booking for ${request.course} (Student: ${request.userId.take(8)})", style = MaterialTheme.typography.bodySmall)
+                
+                Column {
+                    Text("Select Available Room", style = MaterialTheme.typography.labelMedium)
+                    if (selectableRooms.isEmpty()) {
+                        Text("No rooms with available capacity.", color = Color.Red, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        selectableRooms.forEach { room ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { selectedRoomInfo = room },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = selectedRoomInfo?.id == room.id, onClick = { selectedRoomInfo = room })
+                                Text("${room.roomNumber} - ${room.date} (${room.startTime} - ${room.endTime}) [Cap: ${room.capacity}]", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+
+                if (selectedRoomInfo != null) {
+                    Text("Room Window: ${selectedRoomInfo!!.startTime} - ${selectedRoomInfo!!.endTime}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = startTime,
+                            onValueChange = { startTime = it },
+                            label = { Text("Start (HH:mm)") },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text(selectedRoomInfo!!.startTime) }
+                        )
+                        OutlinedTextField(
+                            value = endTime,
+                            onValueChange = { endTime = it },
+                            label = { Text("End (HH:mm)") },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text(selectedRoomInfo!!.endTime) }
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = { launcher.launch("application/pdf") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                ) {
+                    if (isUploading) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White)
+                    } else {
+                        Icon(Icons.Default.CloudUpload, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (examFileName.isEmpty()) "Upload Exam Paper (Optional)" else "Exam Uploaded")
+                    }
+                }
+                if (examFileName.isNotEmpty()) {
+                    Text("File: $examFileName", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { 
+                    selectedRoomInfo?.let { room ->
+                        onBook(room.id, room.roomNumber, room.date, startTime, endTime, examFileName)
+                    }
+                },
+                enabled = selectedRoomInfo != null && startTime.isNotEmpty() && endTime.isNotEmpty()
+            ) {
+                Text("Confirm Booking")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
     )
 }
 
