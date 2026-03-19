@@ -13,15 +13,26 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun SettingsScreen(
     onSignOut: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
-    var emailNotifications by rememberSaveable { mutableStateOf(false) }
-    var inAppNotifications by rememberSaveable { mutableStateOf(false) }
-    var pushNotifications by rememberSaveable { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+
+    var emailNotifications by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("email_notifications", false))
+    }
+    var inAppNotifications by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("in_app_notifications_notifications", false))
+}
+    var pushNotifications by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("push_notifications", false))
+}
 
     Surface(
         modifier = Modifier.fillMaxSize(),
