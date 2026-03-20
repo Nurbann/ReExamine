@@ -18,13 +18,13 @@ import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.launch
 
 @Composable
 fun DeferralForm(onNavigateBack: () -> Unit) {
+
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
+
+    // 🔥 STATE
     var courseClass by remember { mutableStateOf("") }
     var section by remember { mutableStateOf("") }
     var professorEmail by remember { mutableStateOf("") }
@@ -32,15 +32,15 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
     var reason by remember { mutableStateOf("") }
     var uploadedFileName by remember { mutableStateOf<String?>(null) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
-    var isSubmitting by remember { mutableStateOf(false) }
 
-    // File picker launcher
+    var submitted by remember { mutableStateOf(false) } // ✅ NEW
+
+    // 📂 File picker
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         selectedUri = uri
         uri?.let {
-            // Attempt to get the file name from the URI
             val cursor = context.contentResolver.query(it, null, null, null, null)
             cursor?.use { c ->
                 val nameIndex = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
@@ -54,7 +54,10 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    // 🔥 SWITCH BETWEEN FORM AND SUCCESS SCREEN
+    if (!submitted) {
+
+        // ================= FORM =================
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -62,11 +65,12 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                 .statusBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                IconButton(onClick = onNavigateBack) { //back button
+                IconButton(onClick = onNavigateBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
                 Spacer(modifier = Modifier.width(8.dp))
@@ -76,107 +80,60 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                 )
             }
 
-            Text(
-                "Please fill out the form below to request an exam deferral.",
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
+            Text("Please fill out the form below.")
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    OutlinedTextField( //text field for class
-                        value = courseClass,
-                        onValueChange = { courseClass = it },
-                        label = { Text("Class") },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isSubmitting
-                    )
-                    Text(
-                        text = "e.g., CHEM 101",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, top = 2.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    OutlinedTextField( //text field for section
-                        value = section,
-                        onValueChange = { section = it },
-                        label = { Text("Section") },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isSubmitting
-                    )
-                    Text(
-                        text = "e.g., AS04",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, top = 2.dp)
-                    )
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = courseClass,
+                    onValueChange = { courseClass = it },
+                    label = { Text("Class") },
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = section,
+                    onValueChange = { section = it },
+                    label = { Text("Section") },
+                    modifier = Modifier.weight(1f)
+                )
             }
 
-            OutlinedTextField( //text field for professor
+            OutlinedTextField(
                 value = professorEmail,
                 onValueChange = { professorEmail = it },
-                label = { Text("Professor's Email") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-                enabled = !isSubmitting
+                label = { Text("Professor Email") },
+                modifier = Modifier.fillMaxWidth()
             )
 
-            Column(modifier = Modifier.padding(horizontal = 8.dp)) {
-                OutlinedTextField( //text field for requested date
-                    value = requestedDate,
-                    onValueChange = { requestedDate = it },
-                    label = { Text("Requested Exam Deferral Date") },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !isSubmitting
-                )
-                Text(
-                    text = "e.g., mm/dd/yyyy",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, top = 2.dp)
-                )
-            }
+            OutlinedTextField(
+                value = requestedDate,
+                onValueChange = { requestedDate = it },
+                label = { Text("Requested Date") },
+                modifier = Modifier.fillMaxWidth()
+            )
 
-            OutlinedTextField( //text field for reason
+            OutlinedTextField(
                 value = reason,
                 onValueChange = { reason = it },
-                label = { Text("Reason for Deferral") },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-                minLines = 3,
-                enabled = !isSubmitting
+                label = { Text("Reason") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3
             )
 
-            // Upload Supporting Documentation Button
+            // 📂 Upload button
             OutlinedButton(
-                onClick = {
-                    launcher.launch("*/*") // Opens file picker for all file types
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-                enabled = !isSubmitting
+                onClick = { launcher.launch("*/*") },
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(imageVector = Icons.Default.FileUpload, contentDescription = null)
+                Icon(Icons.Default.FileUpload, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(if (uploadedFileName == null) "Upload Supporting Documentation" else "File: $uploadedFileName")
+                Text(uploadedFileName ?: "Upload Supporting Document")
             }
 
+            // 🚀 SUBMIT BUTTON
             Button(
                 onClick = {
                     val user = FirebaseAuth.getInstance().currentUser ?: return@Button
                     val db = FirebaseFirestore.getInstance()
-
-                    isSubmitting = true
 
                     val request = hashMapOf(
                         "userId" to user.uid,
@@ -186,78 +143,76 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                         "requestedDate" to requestedDate,
                         "reason" to reason,
                         "fileName" to uploadedFileName,
-                        "status" to "pending",
-                        "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                        "status" to "pending"
                     )
 
                     db.collection("deferralRequests")
                         .add(request)
                         .addOnSuccessListener {
+
+                            // ✅ in-app notification
                             NotificationRepository.createNotification(
                                 user.uid,
                                 "Deferral Request Submitted",
-                                "Your deferral request for $courseClass has been submitted successfully."
+                                "Your request for $courseClass was submitted."
                             )
 
-                            // Email notification stored in Firestore
-                            val email = hashMapOf(
-                                "to" to user.email,
-                                "subject" to "Deferral Request Submitted",
-                                "message" to "Your deferral request for $courseClass section $section has been submitted successfully.",
-                                "timestamp" to com.google.firebase.Timestamp.now()
-                            )
-
-                            FirebaseFirestore.getInstance()
-                                .collection("mail")
-                                .add(email)
-
-                            courseClass = ""
-                            section = ""
-                            professorEmail = ""
-                            requestedDate = ""
-                            reason = ""   // clears the textbox
-                            uploadedFileName = null // resets the upload
-                            selectedUri = null
-                            isSubmitting = false
-
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Request submitted successfully!")
-                            }
-                        }
-                        .addOnFailureListener { e ->
-                            isSubmitting = false
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Error: ${e.message}")
-                            }
+                            // 🔥 SWITCH SCREEN
+                            submitted = true
                         }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                ),
-                enabled = !isSubmitting
+                modifier = Modifier.fillMaxWidth()
             ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text("Submit Request")
-                }
+                Text("Submit Request")
             }
-        } // closes Column
+        }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
-    } // closes Box
-} // closes DeferralForm
+    } else {
 
+        // ================= SUCCESS SCREEN =================
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+
+            Text(
+                "Request Submitted!",
+                style = MaterialTheme.typography.headlineMedium
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text("Your deferral request has been sent successfully.")
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            Button(onClick = onNavigateBack) {
+                Text("Back to Dashboard")
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = {
+                    // 🔁 Reset form
+                    courseClass = ""
+                    section = ""
+                    professorEmail = ""
+                    requestedDate = ""
+                    reason = ""
+                    uploadedFileName = null
+                    selectedUri = null
+                    submitted = false
+                }
+            ) {
+                Text("Submit Another Request")
+            }
+        }
+    }
+}
 
 @Preview(showBackground = true)
 @Composable
