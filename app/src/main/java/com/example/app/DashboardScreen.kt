@@ -1,5 +1,6 @@
 package com.example.app
 
+import android.R.attr.onClick
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,6 +26,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.Query
+import androidx.compose.foundation.clickable
 
 /**
  * Data model for a deferral request.
@@ -69,13 +71,15 @@ data class ProctorAvailability(
 /**
  * Data model for exam rooms managed by admins.
  */
-data class RoomInfo(
+data class  RoomInfo(
     val id: String = "",
     val roomNumber: String = "",
     val date: String = "",
     val startTime: String = "",
     val endTime: String = "",
-    val capacity: String = ""
+    val capacity: Int = 0,
+    val assignedProctorId: String ="",
+    val studentCount: Int = 0
 )
 
 /**
@@ -489,18 +493,22 @@ fun AdminDashboard(
     var unreadCount by remember { mutableIntStateOf(0) }
     var allRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
     var rooms by remember { mutableStateOf<List<RoomInfo>>(emptyList()) }
-    var showAddRoomDialog by remember { mutableStateOf(false) }
 
     val isPreview = LocalInspectionMode.current
+
     LaunchedEffect(user.uid) {
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
-            
-            // Listen for unread notifications
-            db.collection("Notifications").whereEqualTo("userId", user.uid).whereEqualTo("read", false)
-                .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
 
-            // Listen for all deferral requests
+            // Notifications
+            db.collection("Notifications")
+                .whereEqualTo("userId", user.uid)
+                .whereEqualTo("read", false)
+                .addSnapshotListener { snapshot, _ ->
+                    unreadCount = snapshot?.size() ?: 0
+                }
+
+            // Requests
             db.collection("deferralRequests")
                 .addSnapshotListener { snapshot, _ ->
                     allRequests = snapshot?.documents?.mapNotNull { doc ->
@@ -508,64 +516,97 @@ fun AdminDashboard(
                     } ?: emptyList()
                 }
 
-            // Listen for all created rooms
+            // Rooms (safe mapping)
             db.collection("rooms")
                 .addSnapshotListener { snapshot, _ ->
                     rooms = snapshot?.documents?.mapNotNull { doc ->
-                        doc.toObject(RoomInfo::class.java)?.copy(id = doc.id)
+
+                        val data = doc.data ?: return@mapNotNull null
+
+                        RoomInfo(
+                            id = doc.id,
+                            roomNumber = data["roomNumber"] as? String ?: "",
+                            date = data["date"] as? String ?: "",
+                            startTime = data["startTime"] as? String ?: "",
+                            endTime = data["endTime"] as? String ?: "",
+                            capacity = (data["capacity"] as? Number)?.toInt() ?: 0
+                        )
+
                     } ?: emptyList()
                 }
         }
     }
 
-    if (showAddRoomDialog) {
-        AddRoomDialog(onDismiss = { showAddRoomDialog = false })
-    }
-
     Scaffold { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(top = 24.dp)
         ) {
-            item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
-            
-            // Overview stats card
-            item { 
-                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+
+            item {
+                DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications)
+            }
+
+            // System Overview (FIXED — no clickable)
+            item {
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("System Overview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "System Overview",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+
                         Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Column {
-                                Text("Active Requests", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                Text("${if (isPreview) 12 else allRequests.count { it.status == "accepted" || it.status == "scheduled" }}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text("Active Requests", color = Color.Gray)
+                                Text(
+                                    "${allRequests.count { it.status == "accepted" || it.status == "scheduled" }}",
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
+
                             Column {
-                                Text("Pending Requests", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                                Text("${if (isPreview) 5 else allRequests.count { it.status == "pending" }}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                                Text("Pending Requests", color = Color.Gray)
+                                Text(
+                                    "${allRequests.count { it.status == "pending" }}",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Room management section
+            // upcoming sessions
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Managed Rooms", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = { showAddRoomDialog = true }) { Icon(Icons.Default.Add, "Add Room") }
-                }
+                Text(
+                    "Upcoming Sessions",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
             }
+
+            // EMPTY STATE
             if (rooms.isEmpty() && !isPreview) {
-                item { Text("No rooms created.", color = Color.Gray) }
-            } else if (isPreview) {
-                items(listOf(RoomInfo(roomNumber = "A101", date = "12/25/2025", startTime = "10:00", endTime = "12:00", capacity = "30"))) { RoomItem(it, onRemove = {}) }
+                item {
+                    Text("No upcoming sessions.", color = Color.Gray)
+                }
             } else {
                 items(rooms) { room ->
-                    RoomItem(room, onRemove = {
-                        FirebaseFirestore.getInstance().collection("rooms").document(room.id).delete()
-                    })
+                    RoomItem(room, onRemove = null)
                 }
             }
         }
@@ -744,7 +785,7 @@ fun BookExamDialog(
     var isUploading by remember { mutableStateOf(false) }
 
     // Filter rooms to only show those with available capacity
-    val selectableRooms = rooms.filter { (it.capacity.toIntOrNull() ?: 0) > 0 }
+    val selectableRooms = rooms.filter { it.capacity > 0 }
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 @Composable
 fun AppRoot(vm: AuthViewModel = viewModel()) {
     val state = vm.state.collectAsState().value
+    val user = state.user
     var currentScreen by remember { mutableStateOf("welcome") }
     var showSettings by remember { mutableStateOf(false) }
     var showDeferralForm by remember { mutableStateOf(false) }
@@ -104,7 +105,13 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                             onNavigateToNotifications = { showNotifications = true }
                         )
 
-                        "schedule" -> ScheduleScreen()
+                        "schedule" -> {
+                            if (user.role == "admin") {
+                                AdminScheduleScreen()
+                            } else {
+                                ScheduleScreen()
+                            }
+                        }
 
                         "messages" -> MessageScreen()
 
