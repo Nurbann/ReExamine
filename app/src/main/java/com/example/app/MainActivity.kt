@@ -3,7 +3,7 @@ package com.example.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.*
+import com.example.app.ui.theme.AppTheme
 import com.google.firebase.messaging.FirebaseMessaging
 import android.util.Log
 
@@ -21,10 +21,9 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MaterialTheme {
+            AppTheme {
                 AppRoot()
             }
         }
     }
 }
-
