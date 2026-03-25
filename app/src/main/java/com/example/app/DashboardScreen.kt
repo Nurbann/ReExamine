@@ -27,6 +27,9 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.Query
 import androidx.compose.foundation.clickable
+import com.example.app.NotificationRepository
+import com.example.app.NotificationManager
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * Data model for a deferral request.
@@ -274,6 +277,7 @@ fun FacultyDashboard(
     var selectedRequestForBooking by remember { mutableStateOf<DeferralRequest?>(null) }
 
     val isPreview = LocalInspectionMode.current
+    val context = LocalContext.current
     LaunchedEffect(user.email) {
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
@@ -331,6 +335,17 @@ fun FacultyDashboard(
                     if (currentCap > 0) {
                         db.collection("rooms").document(roomId).update("capacity", (currentCap - 1).toString())
                     }
+                    NotificationRepository.createNotification(
+                        userId = selectedRequestForBooking!!.userId,
+                        title = "Exam Scheduled",
+                        message = "Your exam for ${selectedRequestForBooking!!.course} is scheduled in room $roomNum on $date."
+                    )
+
+                    NotificationManager.showNotification(
+                        context,
+                        "Exam Scheduled",
+                        "Your exam has been scheduled in room $roomNum."
+                    )
                 }
                 
                 selectedRequestForBooking = null
@@ -355,14 +370,42 @@ fun FacultyDashboard(
                         request = request,
                         showStudent = true,
                         onAccept = {
-                            FirebaseFirestore.getInstance().collection("deferralRequests")
+                            val db = FirebaseFirestore.getInstance()
+
+                            db.collection("deferralRequests")
                                 .document(request.id)
                                 .update("status", "accepted")
+
+                            NotificationRepository.createNotification(
+                                userId = request.userId,
+                                title = "Request Approved",
+                                message = "Your request for ${request.course} has been approved."
+                            )
+
+                            NotificationManager.showNotification(
+                                context,
+                                "Request Approved",
+                                "Your request for ${request.course} has been approved."
+                            )
                         },
                         onDeny = {
-                            FirebaseFirestore.getInstance().collection("deferralRequests")
+                            val db = FirebaseFirestore.getInstance()
+
+                            db.collection("deferralRequests")
                                 .document(request.id)
                                 .update("status", "denied")
+
+                            NotificationRepository.createNotification(
+                                userId = request.userId,
+                                title = "Request Denied",
+                                message = "Your request for ${request.course} was denied."
+                            )
+
+                            NotificationManager.showNotification(
+                                context,
+                                "Request Denied",
+                                "Your request for ${request.course} was denied."
+                            )
                         }
                     )
                 }
