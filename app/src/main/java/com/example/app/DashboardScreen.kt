@@ -1,26 +1,8 @@
 package com.example.app
 
-import android.R.attr.onClick
-import android.net.Uri
-import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -160,7 +142,7 @@ fun StudentDashboard(
     LaunchedEffect(user.uid) {
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
-            
+
             // Listen for unread notifications
             db.collection("Notifications")
                 .whereEqualTo("userId", user.uid)
@@ -219,7 +201,7 @@ fun StudentDashboard(
             contentPadding = PaddingValues(top = 24.dp, bottom = 80.dp)
         ) {
             item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
-            
+
             item { Text("Pending Requests", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             if (pendingRequests.isEmpty() && !isPreview) {
                 item { Text("No pending requests.", color = Color.Gray) }
@@ -281,7 +263,7 @@ fun FacultyDashboard(
     LaunchedEffect(user.email) {
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
-            
+
             // Listen for unread notifications
             db.collection("Notifications").whereEqualTo("userId", user.uid).whereEqualTo("read", false)
                 .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
@@ -293,7 +275,7 @@ fun FacultyDashboard(
                     val all = snapshot?.documents?.mapNotNull { doc ->
                         doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
                     } ?: emptyList()
-                    
+
                     requestsForReview = all.filter { it.status == "pending" }
                     acceptedRequests = all.filter { it.status == "accepted" }
                     scheduledExams = all.filter { it.status == "scheduled" }
@@ -347,7 +329,7 @@ fun FacultyDashboard(
                         "Your exam has been scheduled in room $roomNum."
                     )
                 }
-                
+
                 selectedRequestForBooking = null
             }
         )
@@ -360,7 +342,7 @@ fun FacultyDashboard(
             contentPadding = PaddingValues(top = 24.dp)
         ) {
             item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
-            
+
             item { Text("Requests for Review", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
             if (requestsForReview.isEmpty() && !isPreview) {
                 item { Text("No pending requests.", color = Color.Gray) }
@@ -454,7 +436,7 @@ fun ProctorDashboard(
     LaunchedEffect(user.uid) {
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
-            
+
             // Listen for unread notifications
             db.collection("Notifications").whereEqualTo("userId", user.uid).whereEqualTo("read", false)
                 .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
@@ -492,7 +474,7 @@ fun ProctorDashboard(
             contentPadding = PaddingValues(top = 24.dp)
         ) {
             item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
-            
+
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("My Availability", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -672,7 +654,7 @@ fun DeferralRequestItem(
         Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(text = request.course.ifEmpty { "General Request" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                
+
                 // Status badge with dynamic coloring
                 val statusColor = when(request.status.lowercase()) {
                     "scheduled" -> Color(0xFF2196F3)
@@ -688,7 +670,7 @@ fun DeferralRequestItem(
             if (request.requestedDate.isNotEmpty()) {
                 Text("Requested Date: ${request.requestedDate}", style = MaterialTheme.typography.bodySmall)
             }
-            
+
             // Show booking info if available
             if (request.roomNumber.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -855,7 +837,7 @@ fun BookExamDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Booking for ${request.course} (Student: ${request.userId.take(8)})", style = MaterialTheme.typography.bodySmall)
-                
+
                 Column {
                     Text("Select Available Room", style = MaterialTheme.typography.labelMedium)
                     if (selectableRooms.isEmpty()) {
@@ -913,7 +895,7 @@ fun BookExamDialog(
         },
         confirmButton = {
             Button(
-                onClick = { 
+                onClick = {
                     selectedRoomInfo?.let { room ->
                         onBook(room.id, room.roomNumber, room.date, startTime, endTime, examFileName)
                     }
