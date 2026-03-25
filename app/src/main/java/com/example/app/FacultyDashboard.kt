@@ -1,0 +1,149 @@
+package com.example.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.google.firebase.firestore.FirebaseFirestore
+
+/**
+ * Dashboard for faculty members.
+ * Allows reviewing pending requests, booking rooms for accepted requests, and uploading exams.
+ */
+@Composable
+fun FacultyDashboard(
+    user: UserProfile,
+    onNavigateToNotifications: () -> Unit
+) {
+    var unreadCount by remember { mutableIntStateOf(0) }
+    var requestsForReview by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+    var acceptedRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+    var scheduledExams by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+    var availableRooms by remember { mutableStateOf<List<RoomInfo>>(emptyList()) }
+    var selectedRequestForBooking by remember { mutableStateOf<DeferralRequest?>(null) }
+
+    val isPreview = LocalInspectionMode.current
+    LaunchedEffect(user.email) {
+        if (!isPreview) {
+            val db = FirebaseFirestore.getInstance()
+            
+            // Listen for unread notifications
+            db.collection("Notifications").whereEqualTo("userId", user.uid).whereEqualTo("read", false)
+                .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
+
+            // Listen for requests sent to this professor
+            db.collection("deferralRequests")
+                .whereEqualTo("professorEmail", user.email)
+                .addSnapshotListener { snapshot, _ ->
+                    val all = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                    
+                    requestsForReview = all.filter { it.status == "pending" }
+                    acceptedRequests = all.filter { it.status == "accepted" }
+                    scheduledExams = all.filter { it.status == "scheduled" }
+                }
+
+            // Listen for all scheduled rooms
+            db.collection("rooms")
+                .addSnapshotListener { snapshot, _ ->
+                    availableRooms = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(RoomInfo::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                }
+        }
+    }
+
+    if (selectedRequestForBooking != null) {
+        BookExamDialog(
+            request = selectedRequestForBooking!!,
+            rooms = availableRooms,
+            onDismiss = { selectedRequestForBooking = null },
+            onBook = { roomId: String, roomNum: String, date: String, start: String, end: String, file: String ->
+                val db = FirebaseFirestore.getInstance()
+                // Update deferral request
+                db.collection("deferralRequests")
+                    .document(selectedRequestForBooking!!.id)
+                    .update(mapOf(
+                        "roomNumber" to roomNum,
+                        "scheduledDate" to date,
+                        "startTime" to start,
+                        "endTime" to end,
+                        "examFileName" to file,
+                        "status" to "scheduled"
+                    ))
+
+                // Update room capacity
+                db.collection("rooms").document(roomId).get().addOnSuccessListener { doc ->
+                    val currentCapStr = doc.get("capacity")?.toString() ?: "0"
+                    val currentCap = currentCapStr.toIntOrNull() ?: 0
+                    if (currentCap > 0) {
+                        db.collection("rooms").document(roomId).update("capacity", (currentCap - 1).toString())
+                    }
+                }
+                
+                selectedRequestForBooking = null
+            }
+        )
+    }
+
+    Scaffold { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(top = 24.dp)
+        ) {
+            item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
+            
+            item { Text("Requests for Review", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            if (requestsForReview.isEmpty() && !isPreview) {
+                item { Text("No pending requests.", color = Color.Gray) }
+            } else {
+                items(requestsForReview) { request ->
+                    DeferralRequestItem(
+                        request = request,
+                        showStudent = true,
+                        onAccept = {
+                            FirebaseFirestore.getInstance().collection("deferralRequests")
+                                .document(request.id)
+                                .update("status", "accepted")
+                        },
+                        onDeny = {
+                            FirebaseFirestore.getInstance().collection("deferralRequests")
+                                .document(request.id)
+                                .update("status", "denied")
+                        }
+                    )
+                }
+            }
+
+            item { Text("Accepted (Awaiting Booking)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            if (acceptedRequests.isEmpty() && !isPreview) {
+                item { Text("No accepted requests to book.", color = Color.Gray) }
+            } else {
+                items(acceptedRequests) { request ->
+                    DeferralRequestItem(
+                        request = request,
+                        showStudent = true,
+                        onBook = { selectedRequestForBooking = request }
+                    )
+                }
+            }
+
+            item { Text("Scheduled & Booked Exams", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            if (scheduledExams.isEmpty() && !isPreview) {
+                item { Text("No exams booked yet.", color = Color.Gray) }
+            } else {
+                items(scheduledExams) { request ->
+                    DeferralRequestItem(request = request, showStudent = true)
+                }
+            }
+        }
+    }
+}
