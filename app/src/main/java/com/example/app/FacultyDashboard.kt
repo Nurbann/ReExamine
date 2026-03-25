@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,7 @@ fun FacultyDashboard(
     var availableRooms by remember { mutableStateOf<List<RoomInfo>>(emptyList()) }
     var selectedRequestForBooking by remember { mutableStateOf<DeferralRequest?>(null) }
 
+    val context = LocalContext.current
     val isPreview = LocalInspectionMode.current
     LaunchedEffect(user.email) {
         if (!isPreview) {
@@ -110,14 +112,42 @@ fun FacultyDashboard(
                         request = request,
                         showStudent = true,
                         onAccept = {
-                            FirebaseFirestore.getInstance().collection("deferralRequests")
+                            val db = FirebaseFirestore.getInstance()
+
+                            db.collection("deferralRequests")
                                 .document(request.id)
                                 .update("status", "accepted")
+
+                            NotificationRepository.createNotification(
+                                userId = request.userId,
+                                title = "Request Approved",
+                                message = "Your request for ${request.course} has been approved."
+                            )
+
+                            NotificationManager.showNotification(
+                                context,
+                                "Request Approved",
+                                "Your request for ${request.course} has been approved."
+                            )
                         },
                         onDeny = {
-                            FirebaseFirestore.getInstance().collection("deferralRequests")
+                            val db = FirebaseFirestore.getInstance()
+
+                            db.collection("deferralRequests")
                                 .document(request.id)
                                 .update("status", "denied")
+
+                            NotificationRepository.createNotification(
+                                userId = request.userId,
+                                title = "Request Denied",
+                                message = "Your request for ${request.course} was denied."
+                            )
+
+                            NotificationManager.showNotification(
+                                context,
+                                "Request Denied",
+                                "Your request for ${request.course} was denied."
+                            )
                         }
                     )
                 }
