@@ -21,10 +21,14 @@ import androidx.compose.ui.Modifier
 fun AppRoot(vm: AuthViewModel = viewModel()) {
     val state = vm.state.collectAsState().value
     val user = state.user
+
     var currentScreen by remember { mutableStateOf("welcome") }
     var showSettings by remember { mutableStateOf(false) }
     var showDeferralForm by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
+
+    var openConversationId by remember { mutableStateOf<String?>(null) }
+    var openChatParticipants by remember { mutableStateOf<List<String>?>(null) }
 
     if (state.user == null) {
         when (currentScreen) {
@@ -38,14 +42,17 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                 onNavigateToSignUp = { currentScreen = "signup" },
                 onNavigateToForgotPassword = { currentScreen = "forgot_password" }
             )
+
             "signup" -> SignupScreen(
                 onNavigateBack = { currentScreen = "welcome" },
                 onNavigateToLogin = { currentScreen = "login" }
             )
-            "forgot_password" -> ForgotPasswordScreen(onNavigateBack = { currentScreen = "login" })
+
+            "forgot_password" -> ForgotPasswordScreen(
+                onNavigateBack = { currentScreen = "login" }
+            )
         }
     } else {
-
         var selectedTab by remember { mutableStateOf("home") }
 
         if (showSettings) {
@@ -58,17 +65,26 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                 onNavigateBack = { showSettings = false }
             )
         } else if (showDeferralForm) {
-            DeferralForm(onNavigateBack = { showDeferralForm = false })
+            DeferralForm(
+                onNavigateBack = { showDeferralForm = false }
+            )
         } else if (showNotifications) {
-            NotificationScreen(onNavigateBack = { showNotifications = false })
+            NotificationScreen(
+                onNavigateBack = { showNotifications = false }
+            )
+        } else if (openConversationId != null && openChatParticipants != null) {
+            ChatScreen(
+                conversationId = openConversationId!!,
+                participants = openChatParticipants!!,
+                onNavigateBack = {
+                    openConversationId = null
+                    openChatParticipants = null
+                }
+            )
         } else {
-            /*Uses built in scaffold function in jetpack compose to build bottom nav bar
-            (https://developer.android.com/develop/ui/compose/components/scaffold)
-             */
             Scaffold(
                 bottomBar = {
                     NavigationBar {
-
                         NavigationBarItem(
                             selected = selectedTab == "home",
                             onClick = { selectedTab = "home" },
@@ -99,10 +115,8 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                     }
                 }
             ) { padding ->
-
                 Box(Modifier.padding(padding)) {
                     when (selectedTab) {
-
                         "home" -> DashboardScreen(
                             user = state.user,
                             onNavigateToDeferralForm = { showDeferralForm = true },
@@ -117,7 +131,13 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                             }
                         }
 
-                        "messages" -> MessageScreen()
+                        "messages" -> MessageScreen(
+                            currentUser = user,
+                            onOpenChat = { conversationId, participants ->
+                                openConversationId = conversationId
+                                openChatParticipants = participants
+                            }
+                        )
 
                         "profile" -> ProfileScreen(
                             user = state.user,

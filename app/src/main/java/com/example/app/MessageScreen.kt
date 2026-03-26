@@ -1,45 +1,60 @@
 package com.example.app
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.app.ui.theme.AppTheme
 
-data class MessagePreview(
-    val id: Int,
-    val sender: String,
-    val snippet: String,
-    val time: String,
-    val isUnread: Boolean = false
-)
-
 @Composable
-fun MessageScreen() {
-    // Empty list to simulate "no contacts added" state
-    val messages = remember { emptyList<MessagePreview>() }
+fun MessageScreen(
+    currentUser: UserProfile,
+    onOpenChat: (String, List<String>) -> Unit,
+    messagingViewModel: MessagingViewModel = viewModel()
+) {
+    val state by messagingViewModel.state.collectAsState()
+
+    var showDialog by remember { mutableStateOf(false) }
+    var emailInput by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        messagingViewModel.loadConversations()
+    }
 
     Scaffold(
-        floatingActionButton = { //Floating action button to add new message
+        floatingActionButton = {
             FloatingActionButton(
-                onClick = { /* TODO: New message */ },
+                onClick = { showDialog = true },
                 containerColor = MaterialTheme.colorScheme.primary
             ) {
                 Icon(Icons.Default.Add, contentDescription = "New Message")
@@ -51,159 +66,118 @@ fun MessageScreen() {
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
-                Text(
-                    "Messages",
-                    style = MaterialTheme.typography.headlineMedium,
-                    //fontWeight = FontWeight.Bold
-                )
-                
-                Spacer(Modifier.height(16.dp))
-                
-                // Search Bar (Disabled or hidden when no messages, but kept for UI structure)
-                OutlinedTextField(
-                    value = "",
-                    onValueChange = {},
-                    placeholder = { Text("Search messages...") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = CircleShape,
-                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                    enabled = messages.isNotEmpty(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    )
-                )
-            }
+            Text(
+                text = "Messages",
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(24.dp)
+            )
 
-            if (messages.isEmpty()) {
-                // Empty State UI
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+            when {
+                state.loading -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Surface(
-                            modifier = Modifier.size(120.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ChatBubbleOutline,
-                                contentDescription = null,
-                                modifier = Modifier.padding(32.dp),
-                                tint = MaterialTheme.colorScheme.primary
+                        CircularProgressIndicator()
+                    }
+                }
+
+                state.conversations.isEmpty() -> {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("No conversations yet")
+                    }
+                }
+
+                else -> {
+                    LazyColumn {
+                        items(state.conversations) { convo ->
+                            MessageItem(
+                                sender = convo.sender,
+                                snippet = convo.snippet,
+                                onClick = {
+                                    onOpenChat(
+                                        convo.id,
+                                        listOf(currentUser.uid)
+                                    )
+                                }
                             )
                         }
-                        
-                        Spacer(Modifier.height(24.dp))
-                        
-                        Text(
-                            "No messages yet",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        
-                        Spacer(Modifier.height(8.dp))
-                        
-                        Text(
-                            "You haven't added anyone to message yet. Tap the '+' button to start a new conversation.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 32.dp)
-                        )
-                    }
-                }
-            } else { // List of messages
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(messages) { message ->
-                        MessageItem(message)
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 24.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
                     }
                 }
             }
+
+            state.error?.let { error ->
+                Text(
+                    text = error,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
         }
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text("Start Conversation") },
+            text = {
+                OutlinedTextField(
+                    value = emailInput,
+                    onValueChange = { emailInput = it },
+                    label = { Text("User Email") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        messagingViewModel.startConversationByEmail(
+                            email = emailInput,
+                            currentUserUid = currentUser.uid,
+                            onSuccess = { conversationId, participants ->
+                                showDialog = false
+                                emailInput = ""
+                                onOpenChat(conversationId, participants)
+                            },
+                            onError = { }
+                        )
+                    }
+                ) {
+                    Text("Start")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDialog = false }
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
 @Composable
-fun MessageItem(message: MessagePreview) {
+fun MessageItem(
+    sender: String,
+    snippet: String,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { /* TODO: Open chat */ }
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clickable { onClick() }
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Avatar Placeholder
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
+        Column {
             Text(
-                text = message.sender.take(1).uppercase(),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp
+                text = sender,
+                fontWeight = FontWeight.Bold
             )
-        }
-
-        Spacer(Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = message.sender,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (message.isUnread) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = message.time,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (message.isUnread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            
-            Spacer(Modifier.height(4.dp))
-            
-            Text(
-                text = message.snippet,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (message.isUnread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontWeight = if (message.isUnread) FontWeight.Medium else FontWeight.Normal
-            )
-        }
-
-        if (message.isUnread) {
-            Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-            )
+            Text(text = snippet)
         }
     }
 }
@@ -212,6 +186,9 @@ fun MessageItem(message: MessagePreview) {
 @Composable
 fun MessageScreenPreview() {
     AppTheme(dynamicColor = false) {
-        MessageScreen()
+        MessageScreen(
+            currentUser = UserProfile(uid = "test", email = "test@test.com", role = "student"),
+            onOpenChat = { _, _ -> }
+        )
     }
 }

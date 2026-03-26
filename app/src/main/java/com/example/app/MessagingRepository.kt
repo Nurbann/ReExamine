@@ -1,0 +1,125 @@
+package com.example.app
+
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.tasks.await
+
+class MessagingRepository(
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val db: FirebaseFirestore = FirebaseFirestore.getInstance()
+) {
+
+    suspend fun findUserByEmail(email: String): UserProfile? {
+        val result = db.collection("users")
+            .whereEqualTo("email", email.trim())
+            .get()
+            .await()
+
+        val doc = result.documents.firstOrNull() ?: return null
+
+        return UserProfile(
+            uid = doc.getString("uid") ?: "",
+            email = doc.getString("email") ?: "",
+            role = doc.getString("role") ?: "student"
+        )
+    }
+
+    suspend fun sendMessage(
+        conversationId: String,
+        text: String,
+        participants: List<String>
+    ) {
+        val currentUser = auth.currentUser ?: error("User not signed in")
+        val trimmedText = text.trim()
+
+        if (trimmedText.isBlank()) error("Message cannot be empty")
+
+        val conversationRef = db.collection("conversations").document(conversationId)
+        val messageRef = conversationRef.collection("messages").document()
+
+        val messageData = mapOf(
+            "senderId" to currentUser.uid,
+            "senderName" to (currentUser.email ?: "Unknown User"),
+            "text" to trimmedText,
+            "timestamp" to FieldValue.serverTimestamp()
+        )
+
+        val conversationData = mapOf(
+            "participants" to participants,
+            "lastMessage" to trimmedText,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+
+        db.runBatch { batch ->
+            batch.set(messageRef, messageData)
+            batch.set(conversationRef, conversationData, SetOptions.merge())
+        }.await()
+    }
+
+    fun listenForMessages(
+        conversationId: String,
+        onMessagesChanged: (List<Message>) -> Unit,
+        onError: (String) -> Unit
+    ): ListenerRegistration {
+        return db.collection("conversations")
+            .document(conversationId)
+            .collection("messages")
+            .orderBy("timestamp", Query.Direction.ASCENDING)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    onError(error.message ?: "Failed to load messages")
+                    return@addSnapshotListener
+                }
+
+                val messages = snapshot?.documents?.map { doc ->
+                    Message(
+                        id = doc.id,
+                        senderId = doc.getString("senderId") ?: "",
+                        senderName = doc.getString("senderName") ?: "",
+                        text = doc.getString("text") ?: "",
+                        timestamp = doc.getTimestamp("timestamp")
+                    )
+                } ?: emptyList()
+
+                onMessagesChanged(messages)
+            }
+    }
+
+    fun listenForConversations(
+        onConversationsChanged: (List<ConversationPreview>) -> Unit,
+        onError: (String) -> Unit
+    ): ListenerRegistration {
+        val currentUser = auth.currentUser ?: run {
+            onError("User not signed in")
+            return object : ListenerRegistration {
+                override fun remove() {}
+            }
+        }
+
+        return db.collection("conversations")
+            .whereArrayContains("participants", currentUser.uid)
+            .orderBy("updatedAt", Query.Direction.DESCENDING)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    onError(error.message ?: "Failed to load conversations")
+                    return@addSnapshotListener
+                }
+
+                val conversations = snapshot?.documents?.map { doc ->
+                    ConversationPreview(
+                        id = doc.id,
+                        sender = "Chat",
+                        snippet = doc.getString("lastMessage") ?: "",
+                        time = "",
+                        isUnread = false
+                    )
+                } ?: emptyList()
+
+                onConversationsChanged(conversations)
+            }
+    }
+}
