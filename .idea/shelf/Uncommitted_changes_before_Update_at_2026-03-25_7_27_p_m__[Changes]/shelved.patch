@@ -1,0 +1,230 @@
+Index: app/src/main/java/com/example/app/AppRoot.kt
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.BaseRevisionTextPatchEP
+<+>package com.example.app\r\n\r\nimport androidx.compose.foundation.layout.Box\r\nimport androidx.compose.foundation.layout.padding\r\nimport androidx.compose.runtime.Composable\r\nimport androidx.compose.runtime.collectAsState\r\nimport androidx.compose.runtime.getValue\r\nimport androidx.compose.runtime.mutableStateOf\r\nimport androidx.compose.runtime.remember\r\nimport androidx.compose.runtime.setValue\r\nimport androidx.lifecycle.viewmodel.compose.viewModel\r\nimport androidx.compose.material.icons.Icons\r\nimport androidx.compose.material.icons.filled.*\r\nimport androidx.compose.material3.NavigationBar\r\nimport androidx.compose.material3.NavigationBarItem\r\nimport androidx.compose.material3.Scaffold\r\nimport androidx.compose.material3.*\r\nimport androidx.compose.ui.Modifier\r\n\r\n@Composable\r\nfun AppRoot(vm: AuthViewModel = viewModel()) {\r\n    val state = vm.state.collectAsState().value\r\n    val user = state.user\r\n    var currentScreen by remember { mutableStateOf(\"welcome\") }\r\n    var showSettings by remember { mutableStateOf(false) }\r\n    var showDeferralForm by remember { mutableStateOf(false) }\r\n    var showNotifications by remember { mutableStateOf(false) }\r\n\r\n    if (state.user == null) {\r\n        when (currentScreen) {\r\n            \"welcome\" -> WelcomeScreen(\r\n                onNavigateToLogin = { currentScreen = \"login\" },\r\n                onNavigateToSignUp = { currentScreen = \"signup\" }\r\n            )\r\n\r\n            \"login\" -> LoginScreen(\r\n                onNavigateBack = { currentScreen = \"welcome\" },\r\n                onNavigateToSignUp = { currentScreen = \"signup\" },\r\n                onNavigateToForgotPassword = { currentScreen = \"forgot_password\" }\r\n            )\r\n            \"signup\" -> SignupScreen(\r\n                onNavigateBack = { currentScreen = \"welcome\" },\r\n                onNavigateToLogin = { currentScreen = \"login\" }\r\n            )\r\n            \"forgot_password\" -> ForgotPasswordScreen(onNavigateBack = { currentScreen = \"login\" })\r\n        }\r\n    } else {\r\n\r\n        var selectedTab by remember { mutableStateOf(\"home\") }\r\n\r\n        if (showSettings) {\r\n            SettingsScreen(\r\n                onSignOut = {\r\n                    vm.signOut()\r\n                    currentScreen = \"welcome\"\r\n                    showSettings = false\r\n                },\r\n                onNavigateBack = { showSettings = false }\r\n            )\r\n        } else if (showDeferralForm) {\r\n            DeferralForm(onNavigateBack = { showDeferralForm = false })\r\n        } else if (showNotifications) {\r\n            NotificationScreen(onNavigateBack = { showNotifications = false })\r\n        } else {\r\n            /*Uses built in scaffold function in jetpack compose to build bottom nav bar\r\n            (https://developer.android.com/develop/ui/compose/components/scaffold)\r\n             */\r\n            Scaffold(\r\n                bottomBar = {\r\n                    NavigationBar {\r\n\r\n                        NavigationBarItem(\r\n                            selected = selectedTab == \"home\",\r\n                            onClick = { selectedTab = \"home\" },\r\n                            icon = { Icon(Icons.Default.Home, null) },\r\n                            label = { Text(\"Home\") }\r\n                        )\r\n\r\n                        NavigationBarItem(\r\n                            selected = selectedTab == \"schedule\",\r\n                            onClick = { selectedTab = \"schedule\" },\r\n                            icon = { Icon(Icons.Default.DateRange, null) },\r\n                            label = { Text(\"Schedule\") }\r\n                        )\r\n\r\n                        NavigationBarItem(\r\n                            selected = selectedTab == \"messages\",\r\n                            onClick = { selectedTab = \"messages\" },\r\n                            icon = { Icon(Icons.Default.ChatBubbleOutline, null) },\r\n                            label = { Text(\"Messages\") }\r\n                        )\r\n\r\n                        NavigationBarItem(\r\n                            selected = selectedTab == \"profile\",\r\n                            onClick = { selectedTab = \"profile\" },\r\n                            icon = { Icon(Icons.Default.Person, null) },\r\n                            label = { Text(\"Profile\") }\r\n                        )\r\n                    }\r\n                }\r\n            ) { padding ->\r\n\r\n                Box(Modifier.padding(padding)) {\r\n                    when (selectedTab) {\r\n\r\n                        \"home\" -> DashboardScreen(\r\n                            user = state.user,\r\n                            onNavigateToDeferralForm = { showDeferralForm = true },\r\n                            onNavigateToNotifications = { showNotifications = true }\r\n                        )\r\n\r\n                        \"schedule\" -> {\r\n                            if (user.role == \"admin\") {\r\n                                AdminScheduleScreen()\r\n                            } else {\r\n                                ScheduleScreen()\r\n                            }\r\n                        }\r\n\r\n                        \"messages\" -> MessageScreen()\r\n\r\n                        \"profile\" -> ProfileScreen(\r\n                            user = state.user,\r\n                            onNavigateToSettings = { showSettings = true }\r\n                        )\r\n                    }\r\n                }\r\n            }\r\n        }\r\n    }\r\n}\r\n
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/app/src/main/java/com/example/app/AppRoot.kt b/app/src/main/java/com/example/app/AppRoot.kt
+--- a/app/src/main/java/com/example/app/AppRoot.kt	(revision 6397421cb9b23ea4c7bf1732969ddadf8cbea273)
++++ b/app/src/main/java/com/example/app/AppRoot.kt	(date 1774477975591)
+@@ -110,10 +110,10 @@
+                         )
+ 
+                         "schedule" -> {
+-                            if (user.role == "admin") {
+-                                AdminScheduleScreen()
+-                            } else {
+-                                ScheduleScreen()
++                            when (user.role) {
++                                "admin" -> AdminScheduleScreen()
++                                "proctor" -> ProctorScheduleScreen(user)
++                                else -> ScheduleScreen()
+                             }
+                         }
+ 
+Index: app/src/main/java/com/example/app/ProctorDashboard.kt
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.BaseRevisionTextPatchEP
+<+>package com.example.app\r\n\r\nimport androidx.compose.foundation.layout.*\r\nimport androidx.compose.foundation.lazy.LazyColumn\r\nimport androidx.compose.foundation.lazy.items\r\nimport androidx.compose.material.icons.Icons\r\nimport androidx.compose.material.icons.filled.Add\r\nimport androidx.compose.material3.*\r\nimport androidx.compose.runtime.*\r\nimport androidx.compose.ui.Alignment\r\nimport androidx.compose.ui.Modifier\r\nimport androidx.compose.ui.graphics.Color\r\nimport androidx.compose.ui.platform.LocalInspectionMode\r\nimport androidx.compose.ui.text.font.FontWeight\r\nimport androidx.compose.ui.unit.dp\r\nimport com.google.firebase.firestore.FirebaseFirestore\r\n\r\n/**\r\n * Dashboard for proctors.\r\n * Allows managing personal availability and viewing approved requests to proctor.\r\n */\r\n@Composable\r\nfun ProctorDashboard(\r\n    user: UserProfile,\r\n    onNavigateToNotifications: () -> Unit\r\n) {\r\n    var unreadCount by remember { mutableIntStateOf(0) }\r\n    var approvedRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }\r\n    var myAvailability by remember { mutableStateOf<List<ProctorAvailability>>(emptyList()) }\r\n    var showAddAvailabilityDialog by remember { mutableStateOf(false) }\r\n\r\n    val isPreview = LocalInspectionMode.current\r\n    LaunchedEffect(user.uid) {\r\n        if (!isPreview) {\r\n            val db = FirebaseFirestore.getInstance()\r\n            \r\n            // Listen for unread notifications\r\n            db.collection(\"Notifications\").whereEqualTo(\"userId\", user.uid).whereEqualTo(\"read\", false)\r\n                .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }\r\n\r\n            // Listen for all accepted/scheduled requests\r\n            db.collection(\"deferralRequests\")\r\n                .addSnapshotListener { snapshot, _ ->\r\n                    val all = snapshot?.documents?.mapNotNull { doc ->\r\n                        doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)\r\n                    } ?: emptyList()\r\n                    approvedRequests = all.filter { it.status == \"accepted\" || it.status == \"scheduled\" }\r\n                }\r\n\r\n            // Listen for proctor's custom availability slots\r\n            db.collection(\"users\").document(user.uid).collection(\"availability\")\r\n                .addSnapshotListener { snapshot, _ ->\r\n                    myAvailability = snapshot?.documents?.mapNotNull { doc ->\r\n                        doc.toObject(ProctorAvailability::class.java)?.copy(id = doc.id)\r\n                    } ?: emptyList()\r\n                }\r\n        }\r\n    }\r\n\r\n    if (showAddAvailabilityDialog) {\r\n        AddAvailabilityDialog(\r\n            userUid = user.uid,\r\n            onDismiss = { showAddAvailabilityDialog = false }\r\n        )\r\n    }\r\n\r\n    Scaffold { padding ->\r\n        LazyColumn(\r\n            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),\r\n            verticalArrangement = Arrangement.spacedBy(16.dp),\r\n            contentPadding = PaddingValues(top = 24.dp)\r\n        ) {\r\n            item { DashboardHeader(\"ReExamine\", unreadCount, onNavigateToNotifications) }\r\n            \r\n            item {\r\n                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {\r\n                    Text(\"My Availability\", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)\r\n                    IconButton(onClick = { showAddAvailabilityDialog = true }) { Icon(Icons.Default.Add, \"Add Availability\") }\r\n                }\r\n            }\r\n            if (myAvailability.isEmpty() && !isPreview) {\r\n                item { Text(\"No availability set.\", color = Color.Gray) }\r\n            } else if (isPreview) {\r\n                items(listOf(ProctorAvailability(date = \"12/25/2025\", startTime = \"09:00\", endTime = \"12:00\"))) { AvailabilityItem(it, {}) }\r\n            } else {\r\n                items(myAvailability) { availability ->\r\n                    AvailabilityItem(availability, onRemove = {\r\n                        FirebaseFirestore.getInstance().collection(\"users\").document(user.uid)\r\n                            .collection(\"availability\").document(availability.id).delete()\r\n                    })\r\n                }\r\n            }\r\n\r\n            item { Text(\"Upcoming Scheduled Exams\", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }\r\n            if (approvedRequests.isEmpty() && !isPreview) {\r\n                item { Text(\"No approved deferrals to proctor.\", color = Color.Gray) }\r\n            } else if (isPreview) {\r\n                items(listOf(DeferralRequest(course = \"CS101\", userId = \"student_1\", status = \"accepted\", requestedDate = \"12/25/2023\"))) { DeferralRequestItem(it, showStudent = true) }\r\n            } else {\r\n                items(approvedRequests) { DeferralRequestItem(it, showStudent = true) }\r\n            }\r\n        }\r\n    }\r\n}\r\n
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/app/src/main/java/com/example/app/ProctorDashboard.kt b/app/src/main/java/com/example/app/ProctorDashboard.kt
+--- a/app/src/main/java/com/example/app/ProctorDashboard.kt	(revision 6397421cb9b23ea4c7bf1732969ddadf8cbea273)
++++ b/app/src/main/java/com/example/app/ProctorDashboard.kt	(date 1774488101432)
+@@ -3,11 +3,8 @@
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.lazy.items
+-import androidx.compose.material.icons.Icons
+-import androidx.compose.material.icons.filled.Add
+ import androidx.compose.material3.*
+ import androidx.compose.runtime.*
+-import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.platform.LocalInspectionMode
+@@ -17,7 +14,8 @@
+ 
+ /**
+  * Dashboard for proctors.
+- * Allows managing personal availability and viewing approved requests to proctor.
++ * Focuses on viewing assigned exam rooms.
++ * Availability management is moved to the Schedule screen.
+  */
+ @Composable
+ fun ProctorDashboard(
+@@ -25,9 +23,7 @@
+     onNavigateToNotifications: () -> Unit
+ ) {
+     var unreadCount by remember { mutableIntStateOf(0) }
+-    var approvedRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+-    var myAvailability by remember { mutableStateOf<List<ProctorAvailability>>(emptyList()) }
+-    var showAddAvailabilityDialog by remember { mutableStateOf(false) }
++    var assignedRooms by remember { mutableStateOf<List<RoomInfo>>(emptyList()) }
+ 
+     val isPreview = LocalInspectionMode.current
+     LaunchedEffect(user.uid) {
+@@ -38,32 +34,27 @@
+             db.collection("Notifications").whereEqualTo("userId", user.uid).whereEqualTo("read", false)
+                 .addSnapshotListener { snapshot, _ -> unreadCount = snapshot?.size() ?: 0 }
+ 
+-            // Listen for all accepted/scheduled requests
+-            db.collection("deferralRequests")
+-                .addSnapshotListener { snapshot, _ ->
+-                    val all = snapshot?.documents?.mapNotNull { doc ->
+-                        doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
+-                    } ?: emptyList()
+-                    approvedRequests = all.filter { it.status == "accepted" || it.status == "scheduled" }
+-                }
+-
+-            // Listen for proctor's custom availability slots
+-            db.collection("users").document(user.uid).collection("availability")
++            // Listen for rooms assigned to this proctor
++            db.collection("rooms")
++                .whereEqualTo("assignedProctorId", user.uid)
+                 .addSnapshotListener { snapshot, _ ->
+-                    myAvailability = snapshot?.documents?.mapNotNull { doc ->
+-                        doc.toObject(ProctorAvailability::class.java)?.copy(id = doc.id)
++                    assignedRooms = snapshot?.documents?.mapNotNull { doc ->
++                        val data = doc.data ?: return@mapNotNull null
++                        RoomInfo(
++                            id = doc.id,
++                            roomNumber = data["roomNumber"] as? String ?: "",
++                            date = data["date"] as? String ?: "",
++                            startTime = data["startTime"] as? String ?: "",
++                            endTime = data["endTime"] as? String ?: "",
++                            capacity = (data["capacity"] as? Number)?.toInt() ?: 0,
++                            assignedProctorId = data["assignedProctorId"] as? String ?: "",
++                            studentCount = (data["studentCount"] as? Number)?.toInt() ?: 0
++                        )
+                     } ?: emptyList()
+                 }
+         }
+     }
+ 
+-    if (showAddAvailabilityDialog) {
+-        AddAvailabilityDialog(
+-            userUid = user.uid,
+-            onDismiss = { showAddAvailabilityDialog = false }
+-        )
+-    }
+-
+     Scaffold { padding ->
+         LazyColumn(
+             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
+@@ -72,32 +63,16 @@
+         ) {
+             item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
+             
+-            item {
+-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+-                    Text("My Availability", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+-                    IconButton(onClick = { showAddAvailabilityDialog = true }) { Icon(Icons.Default.Add, "Add Availability") }
+-                }
+-            }
+-            if (myAvailability.isEmpty() && !isPreview) {
+-                item { Text("No availability set.", color = Color.Gray) }
+-            } else if (isPreview) {
+-                items(listOf(ProctorAvailability(date = "12/25/2025", startTime = "09:00", endTime = "12:00"))) { AvailabilityItem(it, {}) }
+-            } else {
+-                items(myAvailability) { availability ->
+-                    AvailabilityItem(availability, onRemove = {
+-                        FirebaseFirestore.getInstance().collection("users").document(user.uid)
+-                            .collection("availability").document(availability.id).delete()
+-                    })
+-                }
+-            }
+-
+-            item { Text("Upcoming Scheduled Exams", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+-            if (approvedRequests.isEmpty() && !isPreview) {
+-                item { Text("No approved deferrals to proctor.", color = Color.Gray) }
++            item { Text("Your Assigned Exam Rooms", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
++            
++            if (assignedRooms.isEmpty() && !isPreview) {
++                item { Text("No exam rooms assigned to you yet.", color = Color.Gray) }
+             } else if (isPreview) {
+-                items(listOf(DeferralRequest(course = "CS101", userId = "student_1", status = "accepted", requestedDate = "12/25/2023"))) { DeferralRequestItem(it, showStudent = true) }
++                items(listOf(RoomInfo(roomNumber = "A101", date = "12/25/2025", startTime = "10:00", endTime = "12:00", capacity = 30))) { RoomItem(it) }
+             } else {
+-                items(approvedRequests) { DeferralRequestItem(it, showStudent = true) }
++                items(assignedRooms) { room ->
++                    RoomItem(room)
++                }
+             }
+         }
+     }
+Index: app/src/main/java/com/example/app/AdminScheduleScreen.kt
+IDEA additional info:
+Subsystem: com.intellij.openapi.diff.impl.patch.BaseRevisionTextPatchEP
+<+>package com.example.app\r\n\r\nimport com.google.firebase.firestore.FirebaseFirestore\r\nimport androidx.compose.foundation.layout.*\r\nimport androidx.compose.foundation.lazy.LazyColumn\r\nimport androidx.compose.foundation.lazy.items\r\nimport androidx.compose.material3.*\r\nimport androidx.compose.runtime.*\r\nimport androidx.compose.ui.Modifier\r\nimport androidx.compose.ui.graphics.Color\r\nimport androidx.compose.ui.unit.dp\r\nimport androidx.compose.ui.Alignment\r\nimport androidx.compose.material.icons.Icons\r\nimport androidx.compose.material.icons.filled.*\r\nimport androidx.compose.material.icons.automirrored.filled.ArrowBack\r\nimport androidx.compose.material.icons.automirrored.filled.ArrowForward\r\nimport androidx.compose.ui.text.font.FontWeight\r\nimport java.text.SimpleDateFormat\r\nimport java.util.*\r\n\r\n@OptIn(ExperimentalMaterial3Api::class)\r\n@Composable\r\nfun AdminScheduleScreen() {\r\n\r\n    var selectedDate by remember { mutableStateOf(System.currentTimeMillis()) }\r\n    var showDatePicker by remember { mutableStateOf(false) }\r\n    var showCreateDialog by remember { mutableStateOf(false) }\r\n    var sessions by remember { mutableStateOf<List<RoomInfo>>(emptyList()) }\r\n\r\n    // Load from Firebase\r\n    LaunchedEffect(Unit) {\r\n        FirebaseFirestore.getInstance()\r\n            .collection(\"rooms\")\r\n            .addSnapshotListener { snapshot, _ ->\r\n                sessions = snapshot?.documents?.mapNotNull { doc ->\r\n\r\n                    val data = doc.data ?: return@mapNotNull null\r\n\r\n                    RoomInfo(\r\n                        id = doc.id,\r\n                        roomNumber = data[\"roomNumber\"] as? String ?: \"\",\r\n                        date = data[\"date\"] as? String ?: \"\",\r\n                        startTime = data[\"startTime\"] as? String ?: \"\",\r\n                        endTime = data[\"endTime\"] as? String ?: \"\",\r\n                        capacity = (data[\"capacity\"] as? Number)?.toInt() ?: 0\r\n                    )\r\n\r\n                } ?: emptyList()\r\n\r\n            }\r\n    }\r\n\r\n    val selectedDateString = formatDateForComparison(selectedDate)\r\n\r\n    val sessionsForDay = sessions.filter {\r\n        it.date == selectedDateString\r\n    }\r\n\r\n    // MAIN LAYOUT\r\n    Box(modifier = Modifier.fillMaxSize()) {\r\n\r\n        Column(\r\n            modifier = Modifier\r\n                .fillMaxSize()\r\n                .padding(16.dp)\r\n        ) {\r\n\r\n            // HEADER\r\n            Row(\r\n                modifier = Modifier.fillMaxWidth(),\r\n                horizontalArrangement = Arrangement.SpaceBetween,\r\n                verticalAlignment = Alignment.CenterVertically\r\n            ) {\r\n                Text(\"Schedule\", style = MaterialTheme.typography.headlineMedium)\r\n\r\n                IconButton(onClick = { showDatePicker = true }) {\r\n                    Icon(Icons.Default.CalendarMonth, contentDescription = null)\r\n                }\r\n            }\r\n\r\n            Spacer(modifier = Modifier.height(16.dp))\r\n\r\n            // DATE NAVIGATION\r\n            Row(\r\n                modifier = Modifier.fillMaxWidth(),\r\n                horizontalArrangement = Arrangement.SpaceBetween,\r\n                verticalAlignment = Alignment.CenterVertically\r\n            ) {\r\n                IconButton(onClick = { selectedDate -= 86400000 }) {\r\n                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)\r\n                }\r\n\r\n                Text(\r\n                    text = formatDate(selectedDate),\r\n                    style = MaterialTheme.typography.titleLarge\r\n                )\r\n\r\n                IconButton(onClick = { selectedDate += 86400000 }) {\r\n                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)\r\n                }\r\n            }\r\n\r\n            Spacer(modifier = Modifier.height(16.dp))\r\n\r\n            Text(\r\n                text = \"Sessions\",\r\n                style = MaterialTheme.typography.titleMedium,\r\n                fontWeight = FontWeight.Bold\r\n            )\r\n\r\n            Spacer(modifier = Modifier.height(8.dp))\r\n\r\n            // SESSION LIST\r\n            if (sessionsForDay.isEmpty()) {\r\n                Text(\"No sessions for this day.\", color = Color.Gray)\r\n            } else {\r\n                LazyColumn(\r\n                    verticalArrangement = Arrangement.spacedBy(12.dp)\r\n                ) {\r\n                    items(sessionsForDay) { session ->\r\n                        SessionCard(session)\r\n                    }\r\n                }\r\n            }\r\n        }\r\n\r\n        // FLOATING BUTTON (CORRECT POSITION)\r\n        FloatingActionButton(\r\n            onClick = { showCreateDialog = true },\r\n            modifier = Modifier\r\n                .align(Alignment.BottomEnd)\r\n                .padding(16.dp)\r\n        ) {\r\n            Icon(Icons.Default.Add, contentDescription = \"Add Session\")\r\n        }\r\n    }\r\n\r\n    // CREATE SESSION DIALOG\r\n    if (showCreateDialog) {\r\n\r\n        var room by remember { mutableStateOf(\"\") }\r\n        var startTime by remember { mutableStateOf(\"\") }\r\n        var endTime by remember { mutableStateOf(\"\") }\r\n        var capacity by remember { mutableStateOf(\"\") }\r\n\r\n        AlertDialog(\r\n            onDismissRequest = { showCreateDialog = false },\r\n            confirmButton = {\r\n                TextButton(onClick = {\r\n\r\n                    val dateString = formatDateForComparison(selectedDate)\r\n\r\n                    val newSession = hashMapOf(\r\n                        \"roomNumber\" to room,\r\n                        \"date\" to dateString,\r\n                        \"startTime\" to startTime,\r\n                        \"endTime\" to endTime,\r\n                        \"capacity\" to (capacity.toIntOrNull() ?: 0),\r\n                        \"assignedProctorId\" to \"\",\r\n                        \"studentCount\" to 0\r\n                    )\r\n\r\n                    FirebaseFirestore.getInstance()\r\n                        .collection(\"rooms\")\r\n                        .add(newSession)\r\n\r\n                    showCreateDialog = false\r\n\r\n                }) {\r\n                    Text(\"Create\")\r\n                }\r\n            },\r\n            dismissButton = {\r\n                TextButton(onClick = { showCreateDialog = false }) {\r\n                    Text(\"Cancel\")\r\n                }\r\n            },\r\n            title = { Text(\"Create Session\") },\r\n            text = {\r\n                Column {\r\n\r\n                    Text(\"Date: ${formatDate(selectedDate)}\")\r\n\r\n                    Spacer(modifier = Modifier.height(8.dp))\r\n\r\n                    OutlinedTextField(\r\n                        value = room,\r\n                        onValueChange = { room = it },\r\n                        label = { Text(\"Room Number\") }\r\n                    )\r\n\r\n                    OutlinedTextField(\r\n                        value = startTime,\r\n                        onValueChange = { startTime = it },\r\n                        label = { Text(\"Start Time\") }\r\n                    )\r\n\r\n                    OutlinedTextField(\r\n                        value = endTime,\r\n                        onValueChange = { endTime = it },\r\n                        label = { Text(\"End Time\") }\r\n                    )\r\n\r\n                    OutlinedTextField(\r\n                        value = capacity,\r\n                        onValueChange = { capacity = it },\r\n                        label = { Text(\"Capacity\") }\r\n                    )\r\n                }\r\n            }\r\n        )\r\n    }\r\n\r\n    // DATE PICKER\r\n    if (showDatePicker) {\r\n        val datePickerState = rememberDatePickerState()\r\n\r\n        DatePickerDialog(\r\n            onDismissRequest = { showDatePicker = false },\r\n            confirmButton = {\r\n                TextButton(onClick = {\r\n                    val selectedMillis = datePickerState.selectedDateMillis\r\n                    if (selectedMillis != null) {\r\n                        selectedDate = selectedMillis\r\n                    }\r\n                    showDatePicker = false\r\n                }) {\r\n                    Text(\"OK\")\r\n                }\r\n            },\r\n            dismissButton = {\r\n                TextButton(onClick = { showDatePicker = false }) {\r\n                    Text(\"Cancel\")\r\n                }\r\n            }\r\n        ) {\r\n            DatePicker(state = datePickerState)\r\n        }\r\n    }\r\n}\r\n\r\n// SESSION CARD\r\n@Composable\r\nfun SessionCard(session: RoomInfo) {\r\n\r\n    ElevatedCard(\r\n        modifier = Modifier.fillMaxWidth()\r\n    ) {\r\n        Column(modifier = Modifier.padding(16.dp)) {\r\n\r\n            Text(\r\n                text = \"Room ${session.roomNumber}\",\r\n                fontWeight = FontWeight.Bold\r\n            )\r\n\r\n            Text(\"Date: ${session.date}\")\r\n            Text(\"Time: ${session.startTime} - ${session.endTime}\")\r\n            Text(\"Capacity: ${session.capacity}\")\r\n\r\n            Spacer(modifier = Modifier.height(6.dp))\r\n\r\n            Text(\r\n                text = \"Scheduled\",\r\n                color = Color(0xFF4CAF50),\r\n                fontWeight = FontWeight.Bold\r\n            )\r\n        }\r\n    }\r\n}\r\n\r\n// DATE FORMATTERS\r\nfun formatDate(timestamp: Long): String {\r\n    val sdf = SimpleDateFormat(\"MMM dd, yyyy\", Locale.getDefault())\r\n    sdf.timeZone = TimeZone.getTimeZone(\"UTC\")\r\n    return sdf.format(Date(timestamp))\r\n}\r\n\r\nfun formatDateForComparison(timestamp: Long): String {\r\n    val sdf = SimpleDateFormat(\"MM/dd/yyyy\", Locale.getDefault())\r\n    sdf.timeZone = TimeZone.getTimeZone(\"UTC\")\r\n    return sdf.format(Date(timestamp))\r\n}
+Subsystem: com.intellij.openapi.diff.impl.patch.CharsetEP
+<+>UTF-8
+===================================================================
+diff --git a/app/src/main/java/com/example/app/AdminScheduleScreen.kt b/app/src/main/java/com/example/app/AdminScheduleScreen.kt
+--- a/app/src/main/java/com/example/app/AdminScheduleScreen.kt	(revision 6397421cb9b23ea4c7bf1732969ddadf8cbea273)
++++ b/app/src/main/java/com/example/app/AdminScheduleScreen.kt	(date 1774478042741)
+@@ -15,8 +15,6 @@
+ import androidx.compose.material.icons.automirrored.filled.ArrowBack
+ import androidx.compose.material.icons.automirrored.filled.ArrowForward
+ import androidx.compose.ui.text.font.FontWeight
+-import java.text.SimpleDateFormat
+-import java.util.*
+ 
+ @OptIn(ExperimentalMaterial3Api::class)
+ @Composable
+@@ -50,7 +48,7 @@
+             }
+     }
+ 
+-    val selectedDateString = formatDateForComparison(selectedDate)
++    val selectedDateString = DateUtils.formatDateForComparison(selectedDate)
+ 
+     val sessionsForDay = sessions.filter {
+         it.date == selectedDateString
+@@ -91,7 +89,7 @@
+                 }
+ 
+                 Text(
+-                    text = formatDate(selectedDate),
++                    text = DateUtils.formatDateShort(selectedDate),
+                     style = MaterialTheme.typography.titleLarge
+                 )
+ 
+@@ -148,7 +146,7 @@
+             confirmButton = {
+                 TextButton(onClick = {
+ 
+-                    val dateString = formatDateForComparison(selectedDate)
++                    val dateString = DateUtils.formatDateForComparison(selectedDate)
+ 
+                     val newSession = hashMapOf(
+                         "roomNumber" to room,
+@@ -179,7 +177,7 @@
+             text = {
+                 Column {
+ 
+-                    Text("Date: ${formatDate(selectedDate)}")
++                    Text("Date: ${DateUtils.formatDateShort(selectedDate)}")
+ 
+                     Spacer(modifier = Modifier.height(8.dp))
+ 
+@@ -267,16 +265,3 @@
+         }
+     }
+ }
+-
+-// DATE FORMATTERS
+-fun formatDate(timestamp: Long): String {
+-    val sdf = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+-    sdf.timeZone = TimeZone.getTimeZone("UTC")
+-    return sdf.format(Date(timestamp))
+-}
+-
+-fun formatDateForComparison(timestamp: Long): String {
+-    val sdf = SimpleDateFormat("MM/dd/yyyy", Locale.getDefault())
+-    sdf.timeZone = TimeZone.getTimeZone("UTC")
+-    return sdf.format(Date(timestamp))
+-}
+\ No newline at end of file

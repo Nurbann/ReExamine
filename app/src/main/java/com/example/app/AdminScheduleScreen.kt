@@ -15,8 +15,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.ui.text.font.FontWeight
-import java.text.SimpleDateFormat
-import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,7 +48,7 @@ fun AdminScheduleScreen() {
             }
     }
 
-    val selectedDateString = formatDateForComparison(selectedDate)
+    val selectedDateString = DateUtils.formatDateForComparison(selectedDate)
 
     val sessionsForDay = sessions.filter {
         it.date == selectedDateString
@@ -91,7 +89,7 @@ fun AdminScheduleScreen() {
                 }
 
                 Text(
-                    text = formatDate(selectedDate),
+                    text = DateUtils.formatDateShort(selectedDate),
                     style = MaterialTheme.typography.titleLarge
                 )
 
@@ -148,7 +146,7 @@ fun AdminScheduleScreen() {
             confirmButton = {
                 TextButton(onClick = {
 
-                    val dateString = formatDateForComparison(selectedDate)
+                    val dateString = DateUtils.formatDateForComparison(selectedDate)
 
                     val newSession = hashMapOf(
                         "roomNumber" to room,
@@ -179,7 +177,7 @@ fun AdminScheduleScreen() {
             text = {
                 Column {
 
-                    Text("Date: ${formatDate(selectedDate)}")
+                    Text("Date: ${DateUtils.formatDateShort(selectedDate)}")
 
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -266,17 +264,4 @@ fun SessionCard(session: RoomInfo) {
             )
         }
     }
-}
-
-// DATE FORMATTERS
-fun formatDate(timestamp: Long): String {
-    val sdf = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
-    sdf.timeZone = TimeZone.getTimeZone("UTC")
-    return sdf.format(Date(timestamp))
-}
-
-fun formatDateForComparison(timestamp: Long): String {
-    val sdf = SimpleDateFormat("MM/dd/yyyy", Locale.getDefault())
-    sdf.timeZone = TimeZone.getTimeZone("UTC")
-    return sdf.format(Date(timestamp))
 }

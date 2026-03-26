@@ -124,10 +124,10 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                         )
 
                         "schedule" -> {
-                            if (user.role == "admin") {
-                                AdminScheduleScreen()
-                            } else {
-                                ScheduleScreen()
+                            when (user.role) {
+                                "admin" -> AdminScheduleScreen()
+                                "proctor" -> ProctorScheduleScreen(user)
+                                else -> ScheduleScreen()
                             }
                         }
 
