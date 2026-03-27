@@ -9,13 +9,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.app.ui.theme.AppTheme
 import com.google.firebase.firestore.FirebaseFirestore
 
 /**
  * Dashboard for proctors.
  * Focuses on viewing assigned exam rooms.
  * Availability management is moved to the Schedule screen.
+ * 
+ * @param user The profile of the currently logged-in proctor.
+ * @param onNavigateToNotifications Callback to navigate to the Notifications screen.
  */
 @Composable
 fun ProctorDashboard(
@@ -75,5 +80,16 @@ fun ProctorDashboard(
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun ProctorDashboardPreview() {
+    AppTheme {
+        ProctorDashboard(
+            user = UserProfile(uid = "proctor_123", email = "proctor@example.com", role = "proctor"),
+            onNavigateToNotifications = {}
+        )
     }
 }

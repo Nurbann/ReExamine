@@ -9,7 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.app.ui.theme.AppTheme
 import com.google.firebase.firestore.FirebaseFirestore
 
 /**
@@ -135,11 +137,31 @@ fun AdminDashboard(
                 item {
                     Text("No upcoming sessions.", color = Color.Gray)
                 }
+            } else if (isPreview && rooms.isEmpty()) {
+                 // Mock data for preview
+                 val mockRooms = listOf(
+                     RoomInfo(roomNumber = "A101", date = "10/27/2023", startTime = "09:00", endTime = "11:00", capacity = 50),
+                     RoomInfo(roomNumber = "B202", date = "10/28/2023", startTime = "13:00", endTime = "15:00", capacity = 30)
+                 )
+                 items(mockRooms) { room ->
+                     RoomItem(room, onRemove = null)
+                 }
             } else {
                 items(rooms) { room ->
                     RoomItem(room, onRemove = null)
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun AdminDashboardPreview() {
+    AppTheme {
+        AdminDashboard(
+            user = UserProfile(uid = "admin_uid", email = "admin@example.com", role = "admin"),
+            onNavigateToNotifications = {}
+        )
     }
 }
