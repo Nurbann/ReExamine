@@ -41,7 +41,7 @@ fun ProctorDashboard(
 
             // Listen for rooms assigned to this proctor
             db.collection("rooms")
-                .whereEqualTo("assignedProctorId", user.uid)
+                .whereArrayContains("assignedProctorIds", user.uid)
                 .addSnapshotListener { snapshot, _ ->
                     assignedRooms = snapshot?.documents?.mapNotNull { doc ->
                         val data = doc.data ?: return@mapNotNull null
@@ -52,7 +52,7 @@ fun ProctorDashboard(
                             startTime = data["startTime"] as? String ?: "",
                             endTime = data["endTime"] as? String ?: "",
                             capacity = (data["capacity"] as? Number)?.toInt() ?: 0,
-                            assignedProctorId = data["assignedProctorId"] as? String ?: "",
+                            assignedProctorIds = (data["assignedProctorIds"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
                             studentCount = (data["studentCount"] as? Number)?.toInt() ?: 0
                         )
                     } ?: emptyList()

@@ -114,7 +114,7 @@ fun ProfileScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            Text( //Text for user name (taken from the email)
+            Text( //Text for username (taken from the email)
                 text = user?.email?.split("@")?.get(0)?.replaceFirstChar { it.uppercase() }
                     ?: "User",
                 style = MaterialTheme.typography.headlineSmall,

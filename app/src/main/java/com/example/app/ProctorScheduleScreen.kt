@@ -1,9 +1,14 @@
 package com.example.app
 
 import com.google.firebase.firestore.FirebaseFirestore
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -14,35 +19,72 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.app.ui.theme.AppTheme
+import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProctorScheduleScreen(user: UserProfile) {
-
-    var selectedDate by remember { mutableStateOf(System.currentTimeMillis()) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showCreateDialog by remember { mutableStateOf(false) }
     var availabilityList by remember { mutableStateOf<List<ProctorAvailability>>(emptyList()) }
+    var assignedRooms by remember { mutableStateOf<List<RoomInfo>>(emptyList()) }
+    var currentMonth by remember { mutableStateOf(Calendar.getInstance()) }
+    var selectedDate by remember { mutableStateOf(Calendar.getInstance()) }
+    var showCreateDialog by remember { mutableStateOf(false) }
 
-    // Load availability from Firebase
+    val isPreview = LocalInspectionMode.current
+
+    // Load availability and assigned rooms from Firebase
     LaunchedEffect(user.uid) {
-        FirebaseFirestore.getInstance()
-            .collection("users")
-            .document(user.uid)
-            .collection("availability")
-            .addSnapshotListener { snapshot, _ ->
-                availabilityList = snapshot?.documents?.mapNotNull { doc ->
-                    doc.toObject(ProctorAvailability::class.java)?.copy(id = doc.id)
-                } ?: emptyList()
-            }
+        if (!isPreview) {
+            val db = FirebaseFirestore.getInstance()
+            
+            // Availability
+            db.collection("users")
+                .document(user.uid)
+                .collection("availability")
+                .addSnapshotListener { snapshot, _ ->
+                    availabilityList = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(ProctorAvailability::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                }
+
+            // Assigned Rooms
+            db.collection("rooms")
+                .whereArrayContains("assignedProctorIds", user.uid)
+                .addSnapshotListener { snapshot, _ ->
+                    assignedRooms = snapshot?.documents?.mapNotNull { doc ->
+                        val data = doc.data ?: return@mapNotNull null
+                        RoomInfo(
+                            id = doc.id,
+                            roomNumber = data["roomNumber"] as? String ?: "",
+                            date = data["date"] as? String ?: "",
+                            startTime = data["startTime"] as? String ?: "",
+                            endTime = data["endTime"] as? String ?: "",
+                            capacity = (data["capacity"] as? Number)?.toInt() ?: 0,
+                            assignedProctorIds = (data["assignedProctorIds"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+                            studentCount = (data["studentCount"] as? Number)?.toInt() ?: 0
+                        )
+                    } ?: emptyList()
+                }
+        } else {
+            val dateStr = DateUtils.formatDateForComparison(selectedDate.timeInMillis)
+            availabilityList = listOf(
+                ProctorAvailability(id = "1", date = dateStr, startTime = "09:00", endTime = "12:00")
+            )
+        }
     }
 
-    val selectedDateString = DateUtils.formatDateForComparison(selectedDate)
+    val scheduledDates = remember(availabilityList) {
+        availabilityList.map { it.date }.toSet()
+    }
+
+    val selectedDateString = DateUtils.formatDateForComparison(selectedDate.timeInMillis)
     val availabilityForDay = availabilityList.filter { it.date == selectedDateString }
+    val assignedForDay = assignedRooms.filter { it.date == selectedDateString }
 
     Scaffold(
         floatingActionButton = {
@@ -59,78 +101,32 @@ fun ProctorScheduleScreen(user: UserProfile) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header Section
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Schedule",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Add your Supervising Availability",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                }
-
-                IconButton(
-                    onClick = { showDatePicker = true },
-                    colors = IconButtonDefaults.iconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                ) {
-                    Icon(Icons.Default.CalendarMonth, contentDescription = "Select Date")
-                }
+            Column {
+                Text(
+                    text = "Schedule",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Add your Supervising Availability",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Date Navigation Card
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { selectedDate -= 86400000 }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous Day")
-                    }
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = DateUtils.formatDateShort(selectedDate),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        TextButton(
-                            onClick = { selectedDate = System.currentTimeMillis() },
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text("Go to Today", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-
-                    IconButton(onClick = { selectedDate += 86400000 }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next Day")
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
+            // Integrated Calendar View
+            CalendarView(
+                currentMonth = currentMonth,
+                selectedDate = selectedDate,
+                onDateSelected = { selectedDate = it },
+                onMonthChanged = { currentMonth = it },
+                scheduledDates = scheduledDates
+            )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -141,20 +137,16 @@ fun ProctorScheduleScreen(user: UserProfile) {
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Your Availability",
+                    text = "Your Day for ${DateUtils.formatDateShort(selectedDate.timeInMillis)}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // AVAILABILITY LIST
-            if (availabilityForDay.isEmpty()) {
+            // AVAILABILITY + ASSIGNMENT LIST
+            if (availabilityForDay.isEmpty() && assignedForDay.isEmpty()) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -166,7 +158,7 @@ fun ProctorScheduleScreen(user: UserProfile) {
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "No availability set for this day.",
+                            text = "No sessions or availability for this day.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.outline,
                             textAlign = TextAlign.Center
@@ -179,15 +171,32 @@ fun ProctorScheduleScreen(user: UserProfile) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 80.dp)
                 ) {
+                    items(assignedForDay) { room ->
+                        AssignedRoomCard(room)
+                    }
                     items(availabilityForDay) { availability ->
-                        AvailabilityCard(availability, onRemove = {
-                            FirebaseFirestore.getInstance()
-                                .collection("users")
-                                .document(user.uid)
-                                .collection("availability")
-                                .document(availability.id)
-                                .delete()
-                        })
+                        // Check if this availability slot overlaps with any assigned room
+                        val isOverlappingAssignment = assignedForDay.any { room ->
+                            DateUtils.isOverlapping(
+                                proctorStart = availability.startTime,
+                                proctorEnd = availability.endTime,
+                                roomStart = room.startTime,
+                                roomEnd = room.endTime
+                            )
+                        }
+                        
+                        AvailabilityCard(
+                            availability = availability, 
+                            isBooked = isOverlappingAssignment,
+                            onRemove = {
+                                FirebaseFirestore.getInstance()
+                                    .collection("users")
+                                    .document(user.uid)
+                                    .collection("availability")
+                                    .document(availability.id)
+                                    .delete()
+                            }
+                        )
                     }
                 }
             }
@@ -197,8 +206,8 @@ fun ProctorScheduleScreen(user: UserProfile) {
     // UNIFIED AVAILABILITY DIALOG (SINGLE + BULK)
     if (showCreateDialog) {
         var isBulk by remember { mutableStateOf(false) }
-        var startDate by remember { mutableStateOf(selectedDate) }
-        var endDate by remember { mutableStateOf(selectedDate) }
+        var startDate by remember { mutableStateOf(selectedDate.timeInMillis) }
+        var endDate by remember { mutableStateOf(selectedDate.timeInMillis) }
         var startTime by remember { mutableStateOf("") }
         var endTime by remember { mutableStateOf("") }
         
@@ -213,25 +222,24 @@ fun ProctorScheduleScreen(user: UserProfile) {
                         val db = FirebaseFirestore.getInstance()
                         val collectionRef = db.collection("users").document(user.uid).collection("availability")
                         
+                        val availabilityData = hashMapOf(
+                            "userId" to user.uid,
+                            "userEmail" to user.email,
+                            "startTime" to startTime,
+                            "endTime" to endTime
+                        )
+
                         if (isBulk) {
                             val dates = DateUtils.getDatesBetween(startDate, endDate)
                             val batch = db.batch()
                             dates.forEach { dateStr ->
                                 val docRef = collectionRef.document()
-                                batch.set(docRef, hashMapOf(
-                                    "date" to dateStr,
-                                    "startTime" to startTime,
-                                    "endTime" to endTime
-                                ))
+                                batch.set(docRef, availabilityData + ("date" to dateStr))
                             }
                             batch.commit()
                         } else {
                             val dateString = DateUtils.formatDateForComparison(startDate)
-                            collectionRef.add(hashMapOf(
-                                "date" to dateString,
-                                "startTime" to startTime,
-                                "endTime" to endTime
-                            ))
+                            collectionRef.add(availabilityData + ("date" to dateString))
                         }
                         showCreateDialog = false
                     },
@@ -338,39 +346,20 @@ fun ProctorScheduleScreen(user: UserProfile) {
             ) { DatePicker(state = state) }
         }
     }
-
-    // DATE PICKER (Main Screen)
-    if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDate)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { selectedDate = it }
-                    showDatePicker = false
-                }) {
-                    Text("OK")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel")
-                }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
-    }
 }
 
 // IMPROVED AVAILABILITY CARD
 @Composable
-fun AvailabilityCard(availability: ProctorAvailability, onRemove: () -> Unit) {
+fun AvailabilityCard(
+    availability: ProctorAvailability, 
+    isBooked: Boolean = false,
+    onRemove: () -> Unit
+) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (isBooked) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface
         )
     ) {
         Row(
@@ -382,15 +371,15 @@ fun AvailabilityCard(availability: ProctorAvailability, onRemove: () -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = if (isBooked) Color.Gray else MaterialTheme.colorScheme.primaryContainer,
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Default.HistoryToggleOff,
+                            if (isBooked) Icons.Default.EventAvailable else Icons.Default.HistoryToggleOff,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            tint = if (isBooked) Color.White else MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                 }
@@ -405,7 +394,7 @@ fun AvailabilityCard(availability: ProctorAvailability, onRemove: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Exam Proctoring Shift",
+                        text = if (isBooked) "Availability Booked" else "Proctoring Availability",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -419,6 +408,43 @@ fun AvailabilityCard(availability: ProctorAvailability, onRemove: () -> Unit) {
                 )
             ) {
                 Icon(Icons.Default.DeleteOutline, contentDescription = "Delete Shift")
+            }
+        }
+    }
+}
+
+@Composable
+fun AssignedRoomCard(room: RoomInfo) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.AssignmentTurnedIn,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(48.dp)
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Column {
+                Text(
+                    text = "Room ${room.roomNumber}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "ASSIGNED: ${room.startTime} - ${room.endTime}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }

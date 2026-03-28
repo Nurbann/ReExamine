@@ -86,4 +86,29 @@ object DateUtils {
         }
         return dates
     }
+
+    /**
+     * Checks if a proctor's availability overlaps with a room's session time.
+     * Assumes times are in "HH:mm" 24-hour format.
+     */
+    fun isOverlapping(proctorStart: String, proctorEnd: String, roomStart: String, roomEnd: String): Boolean {
+        return try {
+            val pStart = timeToMinutes(proctorStart)
+            val pEnd = timeToMinutes(proctorEnd)
+            val rStart = timeToMinutes(roomStart)
+            val rEnd = timeToMinutes(roomEnd)
+
+            // Proctor is available if their shift completely covers the room session
+            // (proctor start <= room start AND proctor end >= room end).
+            pStart <= rStart && pEnd >= rEnd
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun timeToMinutes(time: String): Int {
+        val parts = time.split(":")
+        if (parts.size != 2) return 0
+        return parts[0].toInt() * 60 + parts[1].toInt()
+    }
 }

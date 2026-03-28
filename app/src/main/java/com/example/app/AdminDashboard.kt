@@ -53,18 +53,17 @@ fun AdminDashboard(
             db.collection("rooms")
                 .addSnapshotListener { snapshot, _ ->
                     rooms = snapshot?.documents?.mapNotNull { doc ->
-
                         val data = doc.data ?: return@mapNotNull null
-
                         RoomInfo(
                             id = doc.id,
                             roomNumber = data["roomNumber"] as? String ?: "",
                             date = data["date"] as? String ?: "",
                             startTime = data["startTime"] as? String ?: "",
                             endTime = data["endTime"] as? String ?: "",
-                            capacity = (data["capacity"] as? Number)?.toInt() ?: 0
+                            capacity = (data["capacity"] as? Number)?.toInt() ?: 0,
+                            assignedProctorIds = (data["assignedProctorIds"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+                            studentCount = (data["studentCount"] as? Number)?.toInt() ?: 0
                         )
-
                     } ?: emptyList()
                 }
         }
