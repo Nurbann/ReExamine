@@ -356,7 +356,7 @@ fun AdminScheduleScreen() {
 }
 
 /**
- * Dialog to assign a single available proctor to a room.
+ * Dialog to assign multiple available proctors to a room.
  */
 @Composable
 fun AssignProctorDialog(
@@ -378,7 +378,7 @@ fun AssignProctorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Assign Proctor - Room ${room.roomNumber}") },
+        title = { Text("Assign Proctors - Room ${room.roomNumber}") },
         text = {
             if (availableProctors.isEmpty()) {
                 Text("No proctors available for ${room.date} during ${room.startTime}-${room.endTime}.", modifier = Modifier.padding(vertical = 16.dp))
@@ -392,11 +392,10 @@ fun AssignProctorDialog(
                             modifier = Modifier.fillMaxWidth().clickable {
                                 val db = FirebaseFirestore.getInstance()
                                 val newlyAssigned = !isAssigned
-                                // Only allow one proctor: if already assigned, unassign. If not, replace current with this one.
                                 val newIds = if (isAssigned) {
-                                    emptyList<String>()
+                                    room.assignedProctorIds.filter { it != proctor.userId }
                                 } else {
-                                    listOf(proctor.userId)
+                                    room.assignedProctorIds + proctor.userId
                                 }
                                 db.collection("rooms").document(room.id).update("assignedProctorIds", newIds)
                                     .addOnSuccessListener {
@@ -411,7 +410,7 @@ fun AssignProctorDialog(
                             }.padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(selected = isAssigned, onClick = null)
+                            Checkbox(checked = isAssigned, onCheckedChange = null)
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text(email, fontWeight = FontWeight.Bold)
@@ -484,7 +483,7 @@ fun AdminSessionCard(
                     if (session.assignedProctorIds.isEmpty()) {
                         if (hasAvailableProctors) {
                             Text(
-                                text = "No proctor assigned",
+                                text = "No proctors assigned",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error,
                                 fontWeight = FontWeight.Bold
@@ -502,10 +501,14 @@ fun AdminSessionCard(
                             }
                         }
                     } else {
-                        val assignedId = session.assignedProctorIds.first()
-                        val assignedEmail = proctorEmails[assignedId] ?: "Unknown Proctor"
+                        val text = if (session.assignedProctorIds.size == 1) {
+                            val assignedId = session.assignedProctorIds.first()
+                            "Assigned: ${proctorEmails[assignedId] ?: "Unknown Proctor"}"
+                        } else {
+                            "${session.assignedProctorIds.size} Proctors assigned"
+                        }
                         Text(
-                            text = "Assigned: $assignedEmail",
+                            text = text,
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFF4CAF50),
                             fontWeight = FontWeight.Bold
