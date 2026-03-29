@@ -11,6 +11,8 @@ data class UserProfile(
     val uid: String = "",
     val email: String = "",
     val role: String = "student",
+    val firstName: String = "",
+    val lastName: String = ""
 )
 
 class AuthRepository(
@@ -36,7 +38,7 @@ class AuthRepository(
         return getUserProfile(uid)
     }
 
-    suspend fun signUp(email: String, password: String, requestedRole: String): UserProfile {
+    suspend fun signUp(email: String, password: String, requestedRole: String, firstName: String, lastName: String): UserProfile {
         val result = auth.createUserWithEmailAndPassword(email, password).await()
         val uid = result.user?.uid ?: error("No user uid")
 
@@ -45,7 +47,9 @@ class AuthRepository(
         ensureUserDoc(
             uid = uid,
             email = result.user?.email ?: email,
-            requestedRole = requestedRole
+            requestedRole = requestedRole,
+            firstName = firstName,
+            lastName = lastName
         )
 
         throw Exception("Verification email sent. Please check your email.")
@@ -62,7 +66,9 @@ class AuthRepository(
     private suspend fun ensureUserDoc(
         uid: String,
         email: String,
-        requestedRole: String = "student"
+        requestedRole: String = "student",
+        firstName: String = "",
+        lastName: String = ""
     ) {
         val ref = db.collection("users").document(uid)
         val snap = ref.get().await()
@@ -74,6 +80,8 @@ class AuthRepository(
                     "email" to email,
                     "role" to requestedRole,
                     "requestedRole" to requestedRole,
+                    "firstName" to firstName,
+                    "lastName" to lastName,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -102,11 +110,15 @@ class AuthRepository(
 
         val email = doc.getString("email") ?: ""
         val role = doc.getString("role") ?: "student"
+        val firstName = doc.getString("firstName") ?: ""
+        val lastName = doc.getString("lastName") ?: ""
 
         return UserProfile(
             uid = uid,
             email = email,
-            role = role
+            role = role,
+            firstName = firstName,
+            lastName = lastName
         )
     }
 }

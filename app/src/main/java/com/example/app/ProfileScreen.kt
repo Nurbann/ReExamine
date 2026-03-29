@@ -60,6 +60,14 @@ fun ProfileScreen(
             }
     }
 
+    val displayName = remember(user) {
+        if (user != null && user.firstName.isNotBlank() && user.lastName.isNotBlank()) {
+            "${user.firstName} ${user.lastName}"
+        } else {
+            user?.email?.split("@")?.get(0)?.replaceFirstChar { it.uppercase() } ?: "User"
+        }
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -114,9 +122,8 @@ fun ProfileScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            Text( //Text for username (taken from the email)
-                text = user?.email?.split("@")?.get(0)?.replaceFirstChar { it.uppercase() }
-                    ?: "User",
+            Text( //Text for username
+                text = displayName,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )

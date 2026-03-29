@@ -32,11 +32,11 @@ class AuthViewModel(
         }
     }
 
-    fun signUp(email: String, password: String, requestedRole: String) {
+    fun signUp(email: String, password: String, requestedRole: String, firstName: String, lastName: String) {
         _state.value = _state.value.copy(loading = true, error = null)
         viewModelScope.launch {
             try {
-                val user = repo.signUp(email.trim(), password, requestedRole)
+                val user = repo.signUp(email.trim(), password, requestedRole, firstName, lastName)
                 _state.value = AuthUiState(user = user)
             } catch (e: Exception) {
                 _state.value = AuthUiState(error = e.message ?: "Sign-up failed")
