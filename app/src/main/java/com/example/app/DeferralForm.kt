@@ -24,7 +24,6 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
 
     val context = LocalContext.current
 
-    // 🔥 STATE
     var courseClass by remember { mutableStateOf("") }
     var section by remember { mutableStateOf("") }
     var professorEmail by remember { mutableStateOf("") }
@@ -33,9 +32,8 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
     var uploadedFileName by remember { mutableStateOf<String?>(null) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
 
-    var submitted by remember { mutableStateOf(false) } // ✅ NEW
+    var submitted by remember { mutableStateOf(false) }
 
-    // 📂 File picker
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -48,156 +46,155 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                     uploadedFileName = c.getString(nameIndex)
                 }
             }
-            if (uploadedFileName == null) {
-                uploadedFileName = it.path?.substringAfterLast('/')
-            }
         }
     }
 
-    // 🔥 SWITCH BETWEEN FORM AND SUCCESS SCREEN
-    if (!submitted) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
 
-        // ================= FORM =================
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp)
-                .statusBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+        if (!submitted) {
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+                    .statusBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                IconButton(onClick = onNavigateBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Exam Deferral Request",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+
                 Text(
-                    "Exam Deferral Request",
-                    style = MaterialTheme.typography.headlineSmall
+                    "Please fill out the form below.",
+                    color = MaterialTheme.colorScheme.onBackground
                 )
-            }
 
-            Text("Please fill out the form below.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = courseClass,
-                    onValueChange = { courseClass = it },
-                    label = { Text("Class") },
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = section,
-                    onValueChange = { section = it },
-                    label = { Text("Section") },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            OutlinedTextField(
-                value = professorEmail,
-                onValueChange = { professorEmail = it },
-                label = { Text("Professor Email") },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = requestedDate,
-                onValueChange = { requestedDate = it },
-                label = { Text("Requested Date") },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = reason,
-                onValueChange = { reason = it },
-                label = { Text("Reason") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 3
-            )
-
-            // 📂 Upload button
-            OutlinedButton(
-                onClick = { launcher.launch("*/*") },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.FileUpload, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(uploadedFileName ?: "Upload Supporting Document")
-            }
-
-            // 🚀 SUBMIT BUTTON
-            Button(
-                onClick = {
-                    val user = FirebaseAuth.getInstance().currentUser ?: return@Button
-                    val db = FirebaseFirestore.getInstance()
-
-                    val request = hashMapOf(
-                        "userId" to user.uid,
-                        "class" to courseClass,
-                        "section" to section,
-                        "professorEmail" to professorEmail,
-                        "requestedDate" to requestedDate,
-                        "reason" to reason,
-                        "fileName" to uploadedFileName,
-                        "status" to "pending"
+                    StyledTextField(
+                        value = courseClass,
+                        onValueChange = { courseClass = it },
+                        label = "Class",
+                        modifier = Modifier.weight(1f)
                     )
 
-                    db.collection("deferralRequests")
-                        .add(request)
-                        .addOnSuccessListener {
+                    StyledTextField(
+                        value = section,
+                        onValueChange = { section = it },
+                        label = "Section",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
-                            // ✅ in-app notification
-                            NotificationRepository.createNotification(
-                                user.uid,
-                                "Deferral Request Submitted",
-                                "Your request for $courseClass was submitted."
-                            )
+                StyledTextField(
+                    value = professorEmail,
+                    onValueChange = { professorEmail = it },
+                    label = "Professor Email"
+                )
 
-                            // 🔥 SWITCH SCREEN
-                            submitted = true
-                        }
-                },
-                modifier = Modifier.fillMaxWidth()
+                StyledTextField(
+                    value = requestedDate,
+                    onValueChange = { requestedDate = it },
+                    label = "Requested Date"
+                )
+
+                StyledTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = "Reason",
+                    minLines = 3
+                )
+
+                OutlinedButton(
+                    onClick = { launcher.launch("*/*") },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.FileUpload, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(uploadedFileName ?: "Upload Supporting Document")
+                }
+
+                Button(
+                    onClick = {
+                        val user = FirebaseAuth.getInstance().currentUser ?: return@Button
+                        val db = FirebaseFirestore.getInstance()
+
+                        val request = hashMapOf(
+                            "userId" to user.uid,
+                            "class" to courseClass,
+                            "section" to section,
+                            "professorEmail" to professorEmail,
+                            "requestedDate" to requestedDate,
+                            "reason" to reason,
+                            "fileName" to uploadedFileName,
+                            "status" to "pending"
+                        )
+
+                        db.collection("deferralRequests")
+                            .add(request)
+                            .addOnSuccessListener {
+                                NotificationRepository.createNotification(
+                                    user.uid,
+                                    "Deferral Request Submitted",
+                                    "Your request for $courseClass was submitted."
+                                )
+                                submitted = true
+                            }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Text("Submit Request")
+                }
+            }
+
+        } else {
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Submit Request")
-            }
-        }
 
-    } else {
+                Text(
+                    "Request Submitted!",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
 
-        // ================= SUCCESS SCREEN =================
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+                Spacer(Modifier.height(16.dp))
 
-            Text(
-                "Request Submitted!",
-                style = MaterialTheme.typography.headlineMedium
-            )
+                Text(
+                    "Your deferral request has been sent successfully.",
+                    color = MaterialTheme.colorScheme.onBackground
+                )
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(Modifier.height(32.dp))
 
-            Text("Your deferral request has been sent successfully.")
+                Button(onClick = onNavigateBack) {
+                    Text("Back to Dashboard")
+                }
 
-            Spacer(modifier = Modifier.height(32.dp))
+                Spacer(Modifier.height(12.dp))
 
-            Button(onClick = onNavigateBack) {
-                Text("Back to Dashboard")
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OutlinedButton(
-                onClick = {
-                    // 🔁 Reset form
+                OutlinedButton(onClick = {
                     courseClass = ""
                     section = ""
                     professorEmail = ""
@@ -206,12 +203,36 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                     uploadedFileName = null
                     selectedUri = null
                     submitted = false
+                }) {
+                    Text("Submit Another Request")
                 }
-            ) {
-                Text("Submit Another Request")
             }
         }
     }
+}
+
+@Composable
+fun StyledTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    minLines: Int = 1
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        modifier = modifier.fillMaxWidth(),
+        minLines = minLines,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            cursorColor = MaterialTheme.colorScheme.primary
+        )
+    )
 }
 
 @Preview(showBackground = true)

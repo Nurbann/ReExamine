@@ -1,5 +1,6 @@
 package com.example.app
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -8,6 +9,9 @@ import com.google.firebase.messaging.FirebaseMessaging
 import android.util.Log
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
+
 
 
 class MainActivity : ComponentActivity() {
@@ -35,7 +39,13 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            AppTheme {
+            val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+            ThemeState.isDarkMode.value = prefs.getBoolean("dark_mode", false)
+
+            AppTheme(
+                darkTheme = ThemeState.isDarkMode.value
+            ) {
                 AppRoot()
             }
         }

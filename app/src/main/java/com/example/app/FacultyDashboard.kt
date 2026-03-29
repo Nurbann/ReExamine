@@ -53,7 +53,7 @@ fun FacultyDashboard(
                     scheduledExams = all.filter { it.status == "scheduled" }
                 }
 
-            // 🔥 FIXED ROOMS LOADING (NO CRASH)
+            // FIXED ROOMS LOADING (NO CRASH)
             db.collection("rooms")
                 .addSnapshotListener { snapshot, _ ->
                     availableRooms = snapshot?.documents?.mapNotNull { doc ->
@@ -94,7 +94,7 @@ fun FacultyDashboard(
                         )
                     )
 
-                // 🔥 FIXED CAPACITY UPDATE
+                // FIXED CAPACITY UPDATE
                 db.collection("rooms").document(roomId).get()
                     .addOnSuccessListener { doc ->
                         val currentCap = doc.getLong("capacity")?.toInt() ?: 0
@@ -150,11 +150,15 @@ fun FacultyDashboard(
                                 message = "Your request for ${request.course} has been approved."
                             )
 
-                            NotificationManager.showNotification(
-                                context,
-                                "Request Approved",
-                                "Your request for ${request.course} has been approved."
-                            )
+                            val prefs = context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+
+                            if (prefs.getBoolean("in_app_notifications", true)) {
+                                NotificationManager.showNotification(
+                                    context,
+                                    "Request Approved",
+                                    "Your request for ${request.course} has been approved."
+                                )
+                            }
                         },
                         onDeny = {
                             val db = FirebaseFirestore.getInstance()
@@ -169,11 +173,15 @@ fun FacultyDashboard(
                                 message = "Your request for ${request.course} was denied."
                             )
 
-                            NotificationManager.showNotification(
-                                context,
-                                "Request Denied",
-                                "Your request for ${request.course} was denied."
-                            )
+                            val prefs = context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+
+                            if (prefs.getBoolean("in_app_notifications", true)) {
+                                NotificationManager.showNotification(
+                                    context,
+                                    "Request Denied",
+                                    "Your request for ${request.course} was denied."
+                                )
+                            }
                         }
                     )
                 }

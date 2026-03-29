@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import com.example.app.ThemeState
 
 @Composable
 fun SettingsScreen(
@@ -28,11 +29,14 @@ fun SettingsScreen(
         mutableStateOf(prefs.getBoolean("email_notifications", false))
     }
     var inAppNotifications by rememberSaveable {
-        mutableStateOf(prefs.getBoolean("in_app_notifications_notifications", false))
-}
+        mutableStateOf(prefs.getBoolean("in_app_notifications", false))
+    }
     var pushNotifications by rememberSaveable {
         mutableStateOf(prefs.getBoolean("push_notifications", false))
-}
+    }
+    var darkMode by rememberSaveable {
+        mutableStateOf(prefs.getBoolean("dark_mode", false))
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -70,25 +74,49 @@ fun SettingsScreen(
                 modifier = Modifier.padding(vertical = 16.dp)
             )
 
+            Text("Appearance", style = MaterialTheme.typography.titleLarge)
+
+            NotificationSettingItem(
+                title = "Dark Mode",
+                description = "Enable dark theme",
+                checked = darkMode,
+                onCheckedChange = {
+                    darkMode = it
+                    prefs.edit().putBoolean("dark_mode", it).apply()
+
+                    // THIS LINE = LIVE UPDATE
+                    ThemeState.isDarkMode.value = it
+                }
+            )
+
             NotificationSettingItem(
                 title = "Email Notifications",
                 description = "Receive updates via email",
                 checked = emailNotifications,
-                onCheckedChange = { emailNotifications = it }
+                onCheckedChange = {
+                    emailNotifications = it
+                    prefs.edit().putBoolean("email_notifications", it).apply()
+                }
             )
 
             NotificationSettingItem(
                 title = "In-App Notifications",
                 description = "Show notifications inside the app",
                 checked = inAppNotifications,
-                onCheckedChange = { inAppNotifications = it }
+                onCheckedChange = {
+                    inAppNotifications = it
+                    prefs.edit().putBoolean("in_app_notifications", it).apply()
+                }
             )
 
             NotificationSettingItem(
                 title = "Push Notifications",
                 description = "Get alerts on your device",
                 checked = pushNotifications,
-                onCheckedChange = { pushNotifications = it }
+                onCheckedChange = {
+                    pushNotifications = it
+                    prefs.edit().putBoolean("push_notifications", it).apply()
+                }
             )
 
             Spacer(Modifier.weight(1f))
@@ -98,7 +126,8 @@ fun SettingsScreen(
                 onClick = onSignOut,
                 modifier = Modifier.fillMaxWidth() .padding(bottom = 16.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
                 )
             ) {
                 Text("Log Out")
