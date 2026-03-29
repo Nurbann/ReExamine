@@ -105,6 +105,7 @@ fun AdminScheduleScreen() {
 
     val selectedDateString = DateUtils.formatDateForComparison(selectedDate.timeInMillis)
     val sessionsForDay = sessions.filter { it.date == selectedDateString }
+    val proctorsForDay = allProctorAvailability.filter { it.date == selectedDateString }
 
     Scaffold(
         floatingActionButton = {
@@ -148,52 +149,55 @@ fun AdminScheduleScreen() {
                 scheduledDates = scheduledDates
             )
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Default.AccessTime,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                val dayFormat = java.text.SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Sessions for ${dayFormat.format(selectedDate.time)}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            // SESSION LIST
-            if (sessionsForDay.isEmpty()) {
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // COMBINED LIST FOR SESSIONS AND PROCTORS
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 80.dp)
+            ) {
+                // Section: Sessions
+                item {
+                    val dayFormat = java.text.SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                         Icon(
-                            Icons.Default.EventBusy,
+                            Icons.Default.AccessTime,
                             contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "No sessions found for this day.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.outline,
-                            textAlign = TextAlign.Center
+                            text = "Sessions for ${dayFormat.format(selectedDate.time)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 80.dp)
-                ) {
+
+                if (sessionsForDay.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    Icons.Default.EventBusy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(48.dp),
+                                    tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "No sessions found for this day.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.outline
+                                )
+                            }
+                        }
+                    }
+                } else {
                     items(sessionsForDay) { session ->
-                        // Check if any proctors are available for this specific session
                         val hasAvailableProctors = allProctorAvailability.any { proctor ->
                             proctor.date == session.date && DateUtils.isOverlapping(
                                 proctorStart = proctor.startTime,
@@ -215,6 +219,41 @@ fun AdminScheduleScreen() {
                             },
                             onAssignProctor = { showAssignProctorDialog = session }
                         )
+                    }
+                }
+
+                // Section: Available Proctors
+                item {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.People,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Available Proctors",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                if (proctorsForDay.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No proctors have set availability for this day.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                } else {
+                    items(proctorsForDay) { proctor ->
+                        val email = proctorEmails[proctor.userId] ?: proctor.userEmail.ifEmpty { "Unknown" }
+                        ProctorAvailabilityCard(proctor, email)
                     }
                 }
             }
@@ -249,11 +288,11 @@ fun AdminScheduleScreen() {
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
             confirmButton = {
+                val db = FirebaseFirestore.getInstance()
+                val collectionRef = db.collection("rooms")
+                
                 Button(
                     onClick = {
-                        val db = FirebaseFirestore.getInstance()
-                        val collectionRef = db.collection("rooms")
-                        
                         if (isBulk) {
                             val dates = DateUtils.getDatesBetween(startDate, endDate)
                             val batch = db.batch()
@@ -529,6 +568,58 @@ fun AdminSessionCard(
                 ) {
                     Icon(Icons.Default.DeleteOutline, contentDescription = "Delete Session")
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Simple card to display proctor availability to admins.
+ */
+@Composable
+fun ProctorAvailabilityCard(
+    availability: ProctorAvailability,
+    email: String
+) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.width(16.dp))
+            
+            Column {
+                Text(
+                    text = email,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Available: ${availability.startTime} - ${availability.endTime}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

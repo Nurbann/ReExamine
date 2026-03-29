@@ -1,10 +1,16 @@
 package com.example.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -29,6 +35,7 @@ fun ProctorDashboard(
 ) {
     var unreadCount by remember { mutableIntStateOf(0) }
     var assignedRooms by remember { mutableStateOf<List<RoomInfo>>(emptyList()) }
+    var selectedRoomForDetails by remember { mutableStateOf<RoomInfo?>(null) }
 
     val isPreview = LocalInspectionMode.current
     LaunchedEffect(user.uid) {
@@ -60,23 +67,137 @@ fun ProctorDashboard(
         }
     }
 
-    Scaffold { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(top = 24.dp)
-        ) {
-            item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
-            
-            item { Text("Your Assigned Exam Rooms", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-            
-            if (assignedRooms.isEmpty() && !isPreview) {
-                item { Text("No exam rooms assigned to you yet.", color = Color.Gray) }
-            } else if (isPreview) {
-                items(listOf(RoomInfo(roomNumber = "A101", date = "12/25/2025", startTime = "10:00", endTime = "12:00", capacity = 30))) { RoomItem(it) }
+    if (selectedRoomForDetails != null) {
+        RoomStudentListScreen(
+            room = selectedRoomForDetails!!,
+            onBack = { selectedRoomForDetails = null }
+        )
+    } else {
+        Scaffold { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(top = 24.dp)
+            ) {
+                item { DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications) }
+                
+                item { Text("Your Assigned Exam Rooms", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                
+                if (assignedRooms.isEmpty() && !isPreview) {
+                    item { Text("No exam rooms assigned to you yet.", color = Color.Gray) }
+                } else if (isPreview) {
+                    items(listOf(RoomInfo(roomNumber = "A101", date = "12/25/2025", startTime = "10:00", endTime = "12:00", capacity = 30))) { room ->
+                        Box(modifier = Modifier.clickable { selectedRoomForDetails = room }) {
+                            RoomItem(room)
+                        }
+                    }
+                } else {
+                    items(assignedRooms) { room ->
+                        Box(modifier = Modifier.clickable { selectedRoomForDetails = room }) {
+                            RoomItem(room)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Screen showing list of students assigned to a specific room.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RoomStudentListScreen(room: RoomInfo, onBack: () -> Unit) {
+    var students by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+    val isPreview = LocalInspectionMode.current
+
+    LaunchedEffect(room.id) {
+        if (!isPreview) {
+            FirebaseFirestore.getInstance()
+                .collection("deferralRequests")
+                .whereEqualTo("roomNumber", room.roomNumber)
+                .whereEqualTo("scheduledDate", room.date)
+                .addSnapshotListener { snapshot, _ ->
+                    students = snapshot?.documents?.mapNotNull { doc ->
+                        doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
+                    } ?: emptyList()
+                }
+        } else {
+            students = listOf(
+                DeferralRequest(userId = "student_1", course = "CS101", status = "scheduled"),
+                DeferralRequest(userId = "student_2", course = "MATH202", status = "scheduled")
+            )
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Room ${room.roomNumber} Students") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(modifier = Modifier.padding(padding).padding(horizontal = 16.dp)) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Groups, null, modifier = Modifier.size(32.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Column {
+                        Text("Scheduled Students", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("${students.size} student(s) confirmed", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
+            if (students.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("No students scheduled for this room yet.", color = Color.Gray)
+                }
             } else {
-                items(assignedRooms) { room ->
-                    RoomItem(room)
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(students) { student ->
+                        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    shape = MaterialTheme.shapes.small,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Person, null, modifier = Modifier.size(24.dp))
+                                    }
+                                }
+                                Spacer(Modifier.width(16.dp))
+                                Column {
+                                    Text(
+                                        text = student.course,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "ID: ${student.userId.take(8)}...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.Gray
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
