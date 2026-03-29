@@ -37,6 +37,8 @@ data class CourseInfo(
  */
 data class ProctorAvailability(
     val id: String = "",
+    val userId: String = "",
+    val userEmail: String = "",
     val date: String = "",
     val startTime: String = "",
     val endTime: String = ""
@@ -52,6 +54,6 @@ data class RoomInfo(
     val startTime: String = "",
     val endTime: String = "",
     val capacity: Int = 0,
-    val assignedProctorId: String ="",
+    val assignedProctorIds: List<String> = emptyList(),
     val studentCount: Int = 0
 )

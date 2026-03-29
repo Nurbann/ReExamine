@@ -127,7 +127,7 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                             when (user.role) {
                                 "admin" -> AdminScheduleScreen()
                                 "proctor" -> ProctorScheduleScreen(user)
-                                else -> ScheduleScreen()
+                                else -> ScheduleScreen(user)
                             }
                         }
 
