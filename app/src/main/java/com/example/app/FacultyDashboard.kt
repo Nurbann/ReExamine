@@ -1,5 +1,6 @@
 package com.example.app
 
+import com.example.app.utils.NotificationHelper
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,7 +33,7 @@ fun FacultyDashboard(
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
 
-            // Notifications
+            // Notifications count
             db.collection("Notifications")
                 .whereEqualTo("userId", user.uid)
                 .whereEqualTo("read", false)
@@ -53,7 +54,7 @@ fun FacultyDashboard(
                     scheduledExams = all.filter { it.status == "scheduled" }
                 }
 
-            // FIXED ROOMS LOADING (NO CRASH)
+            // Rooms
             db.collection("rooms")
                 .addSnapshotListener { snapshot, _ ->
                     availableRooms = snapshot?.documents?.mapNotNull { doc ->
@@ -72,6 +73,7 @@ fun FacultyDashboard(
         }
     }
 
+    // Booking dialog
     selectedRequestForBooking?.let { request ->
         BookExamDialog(
             request = request,
@@ -80,7 +82,6 @@ fun FacultyDashboard(
             onBook = { roomId, roomNum, date, start, end, file ->
                 val db = FirebaseFirestore.getInstance()
 
-                // Update request
                 db.collection("deferralRequests")
                     .document(request.id)
                     .update(
@@ -93,12 +94,20 @@ fun FacultyDashboard(
                             "status" to "scheduled"
                         )
                     )
+                    .addOnSuccessListener {
+                        // SEND NOTIFICATION
+                        NotificationHelper.sendNotification(
+                            userId = request.userId,
+                            title = "Exam Scheduled",
+                            message = "Your ${request.course} exam has been scheduled.",
+                            type = "EXAM_SCHEDULED"
+                        )
+                    }
 
-                // FIXED CAPACITY UPDATE
+                // Update room capacity
                 db.collection("rooms").document(roomId).get()
                     .addOnSuccessListener { doc ->
                         val currentCap = doc.getLong("capacity")?.toInt() ?: 0
-
                         if (currentCap > 0) {
                             db.collection("rooms")
                                 .document(roomId)
@@ -125,7 +134,7 @@ fun FacultyDashboard(
                 DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications)
             }
 
-            // 🔹 Requests
+            // Requests
             item {
                 Text("Requests for Review", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
@@ -137,57 +146,47 @@ fun FacultyDashboard(
                     DeferralRequestItem(
                         request = request,
                         showStudent = true,
+
+                        // ACCEPT
                         onAccept = {
                             val db = FirebaseFirestore.getInstance()
 
                             db.collection("deferralRequests")
                                 .document(request.id)
                                 .update("status", "accepted")
+                                .addOnSuccessListener {
 
-                            NotificationRepository.createNotification(
-                                userId = request.userId,
-                                title = "Request Approved",
-                                message = "Your request for ${request.course} has been approved."
-                            )
-
-                            val prefs = context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
-
-                            if (prefs.getBoolean("in_app_notifications", true)) {
-                                NotificationManager.showNotification(
-                                    context,
-                                    "Request Approved",
-                                    "Your request for ${request.course} has been approved."
-                                )
-                            }
+                                    NotificationHelper.sendNotification(
+                                        userId = request.userId,
+                                        title = "Deferral Approved",
+                                        message = "Your request for ${request.course} has been approved.",
+                                        type = "DEFERRAL_APPROVED"
+                                    )
+                                }
                         },
+
+                        // REJECT
                         onDeny = {
                             val db = FirebaseFirestore.getInstance()
 
                             db.collection("deferralRequests")
                                 .document(request.id)
                                 .update("status", "denied")
+                                .addOnSuccessListener {
 
-                            NotificationRepository.createNotification(
-                                userId = request.userId,
-                                title = "Request Denied",
-                                message = "Your request for ${request.course} was denied."
-                            )
-
-                            val prefs = context.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
-
-                            if (prefs.getBoolean("in_app_notifications", true)) {
-                                NotificationManager.showNotification(
-                                    context,
-                                    "Request Denied",
-                                    "Your request for ${request.course} was denied."
-                                )
-                            }
+                                    NotificationHelper.sendNotification(
+                                        userId = request.userId,
+                                        title = "Deferral Rejected",
+                                        message = "Your request for ${request.course} was rejected.",
+                                        type = "DEFERRAL_REJECTED"
+                                    )
+                                }
                         }
                     )
                 }
             }
 
-            // 🔹 Accepted
+            // Accepted
             item {
                 Text("Accepted (Awaiting Booking)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
@@ -204,7 +203,7 @@ fun FacultyDashboard(
                 }
             }
 
-            // 🔹 Scheduled
+            // Scheduled
             item {
                 Text("Scheduled & Booked Exams", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
