@@ -125,8 +125,8 @@ fun RoomStudentListScreen(room: RoomInfo, onBack: () -> Unit) {
                 }
         } else {
             students = listOf(
-                DeferralRequest(userId = "student_1", course = "CS101", status = "scheduled"),
-                DeferralRequest(userId = "student_2", course = "MATH202", status = "scheduled")
+                DeferralRequest(firstName = "John", lastName = "Doe", studentId = "12345678", course = "CS101", status = "scheduled"),
+                DeferralRequest(firstName = "Jane", lastName = "Smith", studentId = "87654321", course = "MATH202", status = "scheduled")
             )
         }
     }
@@ -184,13 +184,16 @@ fun RoomStudentListScreen(room: RoomInfo, onBack: () -> Unit) {
                                 }
                                 Spacer(Modifier.width(16.dp))
                                 Column {
+                                    val studentName = "${student.firstName} ${student.lastName}".trim()
+                                    val displayName = if (studentName.isNotEmpty()) studentName else "Unknown Student"
+                                    
                                     Text(
-                                        text = student.course,
+                                        text = displayName,
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "ID: ${student.userId.take(8)}...",
+                                        text = "ID: ${student.studentId} | Course: ${student.course}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color.Gray
                                     )

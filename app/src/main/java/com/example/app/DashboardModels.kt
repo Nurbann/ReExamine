@@ -9,6 +9,9 @@ import com.google.firebase.firestore.PropertyName
 data class DeferralRequest(
     val id: String = "",
     val userId: String = "",
+    val studentId: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
     @get:PropertyName("class") @set:PropertyName("class") var course: String = "",
     val section: String = "",
     val professorEmail: String = "",

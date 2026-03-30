@@ -10,7 +10,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.app.ui.theme.AppTheme
 import com.google.firebase.firestore.FirebaseFirestore
 
 @Composable
@@ -69,6 +71,19 @@ fun FacultyDashboard(
                         )
                     } ?: emptyList()
                 }
+        } else {
+            // Mock data for preview
+            unreadCount = 3
+            requestsForReview = listOf(
+                DeferralRequest(id = "1", firstName = "John", lastName = "Doe", course = "CMPT 395", status = "pending", reason = "Medical documentation provided"),
+                DeferralRequest(id = "2", firstName = "Jane", lastName = "Smith", course = "CMPT 306", status = "pending", reason = "Family emergency")
+            )
+            acceptedRequests = listOf(
+                DeferralRequest(id = "3", firstName = "Alice", lastName = "Wong", course = "CMPT 201", status = "accepted")
+            )
+            scheduledExams = listOf(
+                DeferralRequest(id = "4", firstName = "Bob", lastName = "Ross", course = "ART 101", status = "scheduled", roomNumber = "A101", scheduledDate = "Dec 12, 2023", startTime = "09:00", endTime = "11:00")
+            )
         }
     }
 
@@ -130,7 +145,7 @@ fun FacultyDashboard(
                 Text("Requests for Review", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
 
-            if (requestsForReview.isEmpty() && !isPreview) {
+            if (requestsForReview.isEmpty()) {
                 item { Text("No pending requests.", color = Color.Gray) }
             } else {
                 items(requestsForReview) { request ->
@@ -184,7 +199,7 @@ fun FacultyDashboard(
                 Text("Accepted (Awaiting Booking)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
 
-            if (acceptedRequests.isEmpty() && !isPreview) {
+            if (acceptedRequests.isEmpty()) {
                 item { Text("No accepted requests to book.", color = Color.Gray) }
             } else {
                 items(acceptedRequests) { request ->
@@ -201,7 +216,7 @@ fun FacultyDashboard(
                 Text("Scheduled & Booked Exams", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
 
-            if (scheduledExams.isEmpty() && !isPreview) {
+            if (scheduledExams.isEmpty()) {
                 item { Text("No exams booked yet.", color = Color.Gray) }
             } else {
                 items(scheduledExams) { request ->
@@ -212,5 +227,22 @@ fun FacultyDashboard(
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun FacultyDashboardPreview() {
+    AppTheme {
+        FacultyDashboard(
+            user = UserProfile(
+                uid = "prof123",
+                email = "prof@university.edu",
+                firstName = "Dr. Jane",
+                lastName = "Smith",
+                role = "faculty"
+            ),
+            onNavigateToNotifications = {}
+        )
     }
 }
