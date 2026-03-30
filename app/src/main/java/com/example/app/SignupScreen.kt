@@ -47,10 +47,12 @@ fun SignupScreen(
 @Composable
 fun SignupScreenContent(
     state: AuthUiState,
-    onSignUp: (String, String, String) -> Unit,
+    onSignUp: (String, String, String, String, String) -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToLogin: () -> Unit
 ) {
+    var firstName by rememberSaveable { mutableStateOf("") }
+    var lastName by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
@@ -169,6 +171,38 @@ fun SignupScreenContent(
                     Spacer(Modifier.height(16.dp))
 
                     OutlinedTextField(
+                        value = firstName,
+                        onValueChange = { firstName = it },
+                        label = { Text("First Name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White,
+                            disabledContainerColor = Color.White,
+                        )
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    OutlinedTextField(
+                        value = lastName,
+                        onValueChange = { lastName = it },
+                        label = { Text("Last Name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White,
+                            disabledContainerColor = Color.White,
+                        )
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    OutlinedTextField(
                         value = email,
                         onValueChange = { email = it },
                         label = { Text("Email Address") },
@@ -222,8 +256,8 @@ fun SignupScreenContent(
                     }
 
                     Button(
-                        onClick = { onSignUp(email, password, requestedRole) },
-                        enabled = !state.loading && email.isNotBlank() && password.isNotBlank(),
+                        onClick = { onSignUp(email, password, requestedRole, firstName, lastName) },
+                        enabled = !state.loading && email.isNotBlank() && password.isNotBlank() && firstName.isNotBlank() && lastName.isNotBlank(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp),
@@ -279,7 +313,7 @@ fun SignupScreenContent(
 fun SignupScreenPreview() {
     SignupScreenContent(
         state = AuthUiState(),
-        onSignUp = { _, _, _ -> },
+        onSignUp = { _, _, _, _, _ -> },
         onNavigateBack = {},
         onNavigateToLogin = {}
     )

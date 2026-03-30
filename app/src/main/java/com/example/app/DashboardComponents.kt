@@ -96,7 +96,15 @@ fun DeferralRequestItem(
                 Text(text = request.status.uppercase(), style = MaterialTheme.typography.labelLarge, color = statusColor, fontWeight = FontWeight.Bold)
             }
             if (showStudent) {
-                Text("Student: ${request.userId.take(8)}...", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                val studentName = "${request.firstName} ${request.lastName}".trim()
+                val displayName = studentName.ifEmpty { "Unknown Student" }
+                val studentIdDisplay = if (request.studentId.isNotEmpty()) " (ID: ${request.studentId})" else ""
+                
+                Text(
+                    text = "Student: $displayName$studentIdDisplay",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray
+                )
             }
             if (request.requestedDate.isNotEmpty()) {
                 Text("Requested Date: ${request.requestedDate}", style = MaterialTheme.typography.bodySmall)
@@ -264,7 +272,8 @@ fun BookExamDialog(
         title = { Text("Book Exam Room") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Booking for ${request.course} (Student: ${request.userId.take(8)})", style = MaterialTheme.typography.bodySmall)
+                val studentName = "${request.firstName} ${request.lastName}".trim().ifEmpty { "Unknown Student" }
+                Text("Booking for ${request.course} (Student: $studentName)", style = MaterialTheme.typography.bodySmall)
                 
                 Column {
                     Text("Select Available Room", style = MaterialTheme.typography.labelMedium)
@@ -418,7 +427,7 @@ fun RoomItem(room: RoomInfo, onRemove: (() -> Unit)? = null) {
 }
 
 /**
- * Dialog for admins to setup a new exam room.
+ * Dialog for admins to set up a new exam room.
  */
 @Composable
 fun AddRoomDialog(onDismiss: () -> Unit) {
