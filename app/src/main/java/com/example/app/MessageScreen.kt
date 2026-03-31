@@ -1,33 +1,13 @@
 package com.example.app
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.app.ui.theme.AppTheme
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MessageScreen(
     currentUser: UserProfile,
@@ -46,6 +27,19 @@ fun MessageScreen(
 
     var showDialog by remember { mutableStateOf(false) }
     var emailInput by remember { mutableStateOf("") }
+
+    var selectedRole by remember { mutableStateOf("All") }
+    var roleMenuExpanded by remember { mutableStateOf(false) }
+
+    val roleOptions = listOf("All", "student", "faculty", "proctor", "admin")
+
+    val filteredConversations = if (selectedRole == "All") {
+        state.conversations
+    } else {
+        state.conversations.filter {
+            it.role.equals(selectedRole, ignoreCase = true)
+        }
+    }
 
     LaunchedEffect(Unit) {
         messagingViewModel.loadConversations()
@@ -61,16 +55,55 @@ fun MessageScreen(
             }
         }
     ) { padding ->
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
+
             Text(
                 text = "Messages",
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.padding(24.dp)
             )
+
+            // dropdown
+            ExposedDropdownMenuBox(
+                expanded = roleMenuExpanded,
+                onExpandedChange = { roleMenuExpanded = !roleMenuExpanded },
+                modifier = Modifier.padding(horizontal = 24.dp)
+            ) {
+                OutlinedTextField(
+                    value = selectedRole,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Filter by role") },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleMenuExpanded)
+                    },
+                    modifier = Modifier
+                        .menuAnchor()
+                        .fillMaxWidth()
+                )
+
+                ExposedDropdownMenu(
+                    expanded = roleMenuExpanded,
+                    onDismissRequest = { roleMenuExpanded = false }
+                ) {
+                    roleOptions.forEach { role ->
+                        DropdownMenuItem(
+                            text = { Text(role) },
+                            onClick = {
+                                selectedRole = role
+                                roleMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             when {
                 state.loading -> {
@@ -82,21 +115,22 @@ fun MessageScreen(
                     }
                 }
 
-                state.conversations.isEmpty() -> {
+                filteredConversations.isEmpty() -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("No conversations yet")
+                        Text("No conversations found")
                     }
                 }
 
                 else -> {
                     LazyColumn {
-                        items(state.conversations) { convo ->
+                        items(filteredConversations) { convo ->
                             MessageItem(
                                 sender = convo.sender,
                                 snippet = convo.snippet,
+                                role = convo.role,
                                 onClick = {
                                     onOpenChat(
                                         convo.id,
@@ -119,6 +153,7 @@ fun MessageScreen(
         }
     }
 
+    // dialog
     if (showDialog) {
         AlertDialog(
             onDismissRequest = { showDialog = false },
@@ -163,21 +198,33 @@ fun MessageScreen(
 fun MessageItem(
     sender: String,
     snippet: String,
+    role: String,
     onClick: () -> Unit
 ) {
-    Row(
+    Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clickable { onClick() },
+        elevation = CardDefaults.cardElevation(4.dp)
     ) {
-        Column {
+        Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = sender,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
             )
-            Text(text = snippet)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = role,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = snippet,
+                style = MaterialTheme.typography.bodyMedium
+            )
         }
     }
 }
@@ -187,7 +234,11 @@ fun MessageItem(
 fun MessageScreenPreview() {
     AppTheme(dynamicColor = false) {
         MessageScreen(
-            currentUser = UserProfile(uid = "test", email = "test@test.com", role = "student"),
+            currentUser = UserProfile(
+                uid = "test",
+                email = "test@test.com",
+                role = "student"
+            ),
             onOpenChat = { _, _ -> }
         )
     }

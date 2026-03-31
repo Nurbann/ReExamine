@@ -109,17 +109,35 @@ class MessagingRepository(
                     return@addSnapshotListener
                 }
 
-                val conversations = snapshot?.documents?.map { doc ->
-                    ConversationPreview(
-                        id = doc.id,
-                        sender = "Chat",
-                        snippet = doc.getString("lastMessage") ?: "",
-                        time = "",
-                        isUnread = false
-                    )
-                } ?: emptyList()
+                val conversations = mutableListOf<ConversationPreview>()
 
-                onConversationsChanged(conversations)
+                snapshot?.documents?.forEach { doc ->
+                    val participants = doc.get("participants") as? List<String> ?: return@forEach
+                    val otherUserId =
+                        participants.firstOrNull { it != currentUser.uid } ?: return@forEach
+
+                    db.collection("users").document(otherUserId)
+                        .get()
+                        .addOnSuccessListener { userDoc ->
+                            val name = userDoc.getString("email") ?: "User"
+                            val role = userDoc.getString("role") ?: ""
+
+                            conversations.add(
+                                ConversationPreview(
+                                    id = doc.id,
+                                    sender = name,
+                                    snippet = doc.getString("lastMessage") ?: "",
+                                    time = "",
+                                    isUnread = false,
+                                    role = role
+                                )
+                            )
+
+                            onConversationsChanged(conversations)
+                        }
+                }
             }
     }
-}
+    }
+
+
