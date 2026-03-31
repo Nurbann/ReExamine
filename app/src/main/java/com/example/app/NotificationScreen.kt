@@ -14,14 +14,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import java.util.concurrent.TimeUnit
-
-data class AppNotification(
-    val id: String,
-    val title: String,
-    val message: String,
-    val time: String,
-    val isRead: Boolean
-)
+import com.example.app.models.AppNotification
 
 fun getRelativeTime(timestamp: Long): String {
     val now = System.currentTimeMillis()
@@ -64,15 +57,13 @@ fun NotificationScreen(onNavigateBack: () -> Unit) {
                 val list = snapshot.documents.mapNotNull { doc ->
 
                     val timestamp = doc.getTimestamp("timestamp")
-                        ?.toDate()
-                        ?.time ?: System.currentTimeMillis()
 
                     AppNotification(
                         id = doc.id,
                         title = doc.getString("title") ?: "",
                         message = doc.getString("message") ?: "",
-                        time = getRelativeTime(timestamp),
-                        isRead = doc.getBoolean("read") ?: false
+                        timestamp = timestamp,
+                        read = doc.getBoolean("read") ?: false
                     )
                 }
 
@@ -126,9 +117,12 @@ fun NotificationScreen(onNavigateBack: () -> Unit) {
                         Text(notification.message)
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            notification.time,
+                            text = notification.timestamp?.toDate()?.let {
+                                getRelativeTime(it.time)
+                            } ?: "Just now",
                             style = MaterialTheme.typography.labelSmall
                         )
+
                     }
                 }
             }

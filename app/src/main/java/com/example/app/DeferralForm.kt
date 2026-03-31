@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.example.app.ui.theme.AppTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.example.app.utils.NotificationHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -330,6 +331,28 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                                         "Deferral Request Submitted",
                                         "Your request for $courseClass has been received."
                                     )
+
+                                    //  Notify FACULTY
+
+                                    val db = FirebaseFirestore.getInstance()
+                                    db.collection("users")
+
+                                        .whereEqualTo("email", professorEmail) //  make sure this exists
+                                        .get()
+                                        .addOnSuccessListener { result ->
+                                            val facultyId = result.documents.firstOrNull()?.id
+                                            if (facultyId != null) {
+
+                                                //NotificationHelper.sendNotification(
+                                                  //  userId = facultyId,
+                                                    //title = "New Deferral Request",
+                                                    //message = "A new request for $courseClass has been submitted."
+
+                                                //)
+
+                                            }
+
+                                        }
                                     isSubmitting = false
                                     submitted = true
                                 }
