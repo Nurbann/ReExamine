@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 data class MessagingUiState(
     val conversations: List<ConversationPreview> = emptyList(),
     val messages: List<Message> = emptyList(),
+    val recipients: List<UserProfile> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null
 )
@@ -102,6 +103,45 @@ class MessagingViewModel(
 
                 val conversationId = makeConversationId(currentUserUid, otherUser.uid)
                 val participants = listOf(currentUserUid, otherUser.uid)
+
+                onSuccess(conversationId, participants)
+            } catch (e: Exception) {
+                onError(e.message ?: "Failed to start conversation")
+            }
+        }
+    }
+
+    fun loadAvailableRecipients(currentUser: UserProfile) {
+        viewModelScope.launch {
+            try {
+                val recipients = repo.getAvailableRecipients(currentUser)
+                _state.value = _state.value.copy(
+                    recipients = recipients,
+                    error = null
+                )
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    error = e.message ?: "Failed to load recipients"
+                )
+            }
+        }
+    }
+
+    //strtconvo
+    fun startConversationWithUser(
+        currentUser: UserProfile,
+        selectedUser: UserProfile,
+        onSuccess: (String, List<String>) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                if (currentUser.uid == selectedUser.uid) {
+                    throw Exception("You cannot message yourself")
+                }
+
+                val conversationId = makeConversationId(currentUser.uid, selectedUser.uid)
+                val participants = listOf(currentUser.uid, selectedUser.uid)
 
                 onSuccess(conversationId, participants)
             } catch (e: Exception) {

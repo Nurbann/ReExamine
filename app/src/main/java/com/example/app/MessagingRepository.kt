@@ -138,6 +138,51 @@ class MessagingRepository(
                 }
             }
     }
+    private fun allowedRecipientRoles(role: String): List<String> {
+        return when (role.lowercase()) {
+            "student" -> listOf("faculty")
+            "faculty" -> listOf("proctor", "student")
+            "admin" -> listOf("faculty", "proctor")
+            else -> emptyList()
+        }
     }
 
+    suspend fun getAvailableRecipients(currentUser: UserProfile): List<UserProfile> {
+        val allowedRoles = allowedRecipientRoles(currentUser.role)
+
+        if (allowedRoles.isEmpty()) return emptyList()
+
+        val snapshot = if (allowedRoles.size == 1) {
+            db.collection("users")
+                .whereEqualTo("role", allowedRoles.first())
+                .get()
+                .await()
+        } else {
+            db.collection("users")
+                .whereIn("role", allowedRoles)
+                .get()
+                .await()
+        }
+
+        return snapshot.documents.mapNotNull { doc ->
+            val uid = doc.getString("uid") ?: return@mapNotNull null
+            if (uid == currentUser.uid) return@mapNotNull null
+
+            UserProfile(
+                uid = uid,
+                email = doc.getString("email") ?: "",
+                role = doc.getString("role") ?: "student"
+            )
+        }.sortedWith(compareBy<UserProfile> { it.role }.thenBy { it.email })
+    }
+    }
+
+private fun allowedRecipientRoles(role: String): List<String> {
+    return when (role.lowercase()) {
+        "student" -> listOf("faculty")
+        "faculty" -> listOf("proctor")
+        "admin" -> listOf("faculty", "proctor")
+        else -> emptyList()
+    }
+}
 

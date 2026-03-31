@@ -343,12 +343,13 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                                             val facultyId = result.documents.firstOrNull()?.id
                                             if (facultyId != null) {
 
-                                                //NotificationHelper.sendNotification(
-                                                  //  userId = facultyId,
-                                                    //title = "New Deferral Request",
-                                                    //message = "A new request for $courseClass has been submitted."
+                                                NotificationHelper.sendNotification(
+                                                   userId = facultyId,
+                                                    title = "New Deferral Request",
+                                                    message = "A new request for $courseClass section $section has been submitted."
 
-                                                //)
+
+                                                )
 
                                             }
 

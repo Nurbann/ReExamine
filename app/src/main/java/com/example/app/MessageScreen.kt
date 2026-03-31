@@ -26,23 +26,12 @@ fun MessageScreen(
     val state by messagingViewModel.state.collectAsState()
 
     var showDialog by remember { mutableStateOf(false) }
-    var emailInput by remember { mutableStateOf("") }
-
-    var selectedRole by remember { mutableStateOf("All") }
-    var roleMenuExpanded by remember { mutableStateOf(false) }
-
-    val roleOptions = listOf("All", "student", "faculty", "proctor", "admin")
-
-    val filteredConversations = if (selectedRole == "All") {
-        state.conversations
-    } else {
-        state.conversations.filter {
-            it.role.equals(selectedRole, ignoreCase = true)
-        }
-    }
+    var recipientMenuExpanded by remember { mutableStateOf(false) }
+    var selectedRecipient by remember { mutableStateOf<UserProfile?>(null) }
 
     LaunchedEffect(Unit) {
         messagingViewModel.loadConversations()
+        messagingViewModel.loadAvailableRecipients(currentUser)
     }
 
     Scaffold(
@@ -61,49 +50,11 @@ fun MessageScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-
             Text(
                 text = "Messages",
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.padding(24.dp)
             )
-
-            // dropdown
-            ExposedDropdownMenuBox(
-                expanded = roleMenuExpanded,
-                onExpandedChange = { roleMenuExpanded = !roleMenuExpanded },
-                modifier = Modifier.padding(horizontal = 24.dp)
-            ) {
-                OutlinedTextField(
-                    value = selectedRole,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Filter by role") },
-                    trailingIcon = {
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleMenuExpanded)
-                    },
-                    modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth()
-                )
-
-                ExposedDropdownMenu(
-                    expanded = roleMenuExpanded,
-                    onDismissRequest = { roleMenuExpanded = false }
-                ) {
-                    roleOptions.forEach { role ->
-                        DropdownMenuItem(
-                            text = { Text(role) },
-                            onClick = {
-                                selectedRole = role
-                                roleMenuExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
 
             when {
                 state.loading -> {
@@ -115,18 +66,18 @@ fun MessageScreen(
                     }
                 }
 
-                filteredConversations.isEmpty() -> {
+                state.conversations.isEmpty() -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("No conversations found")
+                        Text("No conversations yet")
                     }
                 }
 
                 else -> {
                     LazyColumn {
-                        items(filteredConversations) { convo ->
+                        items(state.conversations) { convo ->
                             MessageItem(
                                 sender = convo.sender,
                                 snippet = convo.snippet,
@@ -153,27 +104,75 @@ fun MessageScreen(
         }
     }
 
-    // dialog
     if (showDialog) {
         AlertDialog(
-            onDismissRequest = { showDialog = false },
+            onDismissRequest = {
+                showDialog = false
+                selectedRecipient = null
+                recipientMenuExpanded = false
+            },
             title = { Text("Start Conversation") },
             text = {
-                OutlinedTextField(
-                    value = emailInput,
-                    onValueChange = { emailInput = it },
-                    label = { Text("User Email") }
-                )
+                Column {
+                    if (state.recipients.isEmpty()) {
+                        Text("No available recipients for your role.")
+                    } else {
+                        ExposedDropdownMenuBox(
+                            expanded = recipientMenuExpanded,
+                            onExpandedChange = { recipientMenuExpanded = !recipientMenuExpanded }
+                        ) {
+                            OutlinedTextField(
+                                value = selectedRecipient?.email ?: "",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Select recipient") },
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = recipientMenuExpanded)
+                                },
+                                modifier = Modifier
+                                    .menuAnchor()
+                                    .fillMaxWidth()
+                            )
+
+                            ExposedDropdownMenu(
+                                expanded = recipientMenuExpanded,
+                                onDismissRequest = { recipientMenuExpanded = false }
+                            ) {
+                                state.recipients.forEach { user ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(user.email)
+                                                Text(
+                                                    text = user.role,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            selectedRecipient = user
+                                            recipientMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
+                    enabled = selectedRecipient != null,
                     onClick = {
-                        messagingViewModel.startConversationByEmail(
-                            email = emailInput,
-                            currentUserUid = currentUser.uid,
+                        val recipient = selectedRecipient ?: return@TextButton
+
+                        messagingViewModel.startConversationWithUser(
+                            currentUser = currentUser,
+                            selectedUser = recipient,
                             onSuccess = { conversationId, participants ->
                                 showDialog = false
-                                emailInput = ""
+                                selectedRecipient = null
                                 onOpenChat(conversationId, participants)
                             },
                             onError = { }
@@ -185,7 +184,11 @@ fun MessageScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { showDialog = false }
+                    onClick = {
+                        showDialog = false
+                        selectedRecipient = null
+                        recipientMenuExpanded = false
+                    }
                 ) {
                     Text("Cancel")
                 }
@@ -206,7 +209,7 @@ fun MessageItem(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clickable { onClick() },
-        elevation = CardDefaults.cardElevation(4.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -236,7 +239,7 @@ fun MessageScreenPreview() {
         MessageScreen(
             currentUser = UserProfile(
                 uid = "test",
-                email = "test@test.com",
+                email = "student@test.com",
                 role = "student"
             ),
             onOpenChat = { _, _ -> }
