@@ -5,5 +5,6 @@ data class ConversationPreview(
     val sender: String = "",
     val snippet: String = "",
     val time: String = "",
-    val isUnread: Boolean = false
+    val isUnread: Boolean = false,
+    val role: String = ""
 )
