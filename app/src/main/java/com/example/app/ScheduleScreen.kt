@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,26 +28,58 @@ import com.google.firebase.firestore.FirebaseFirestore
 import java.util.*
 
 /**
- * Screen displaying the student's exam schedule with a custom calendar view.
- * Highlighted dates indicate scheduled exams.
+ * Screen displaying the user's exam schedule with a custom calendar view.
+ * For students, it shows their scheduled deferral exams.
+ * For faculty, it shows exams they are proctoring/overseeing and all available rooms.
  */
 @Composable
 fun ScheduleScreen(user: UserProfile) {
     var scheduledRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+    var availableRooms by remember { mutableStateOf<List<RoomInfo>>(emptyList()) }
     val isPreview = LocalInspectionMode.current
 
-    // Fetch scheduled exam requests from Firestore
-    LaunchedEffect(user.uid) {
+    // Fetch scheduled exam requests and available rooms from Firestore
+    LaunchedEffect(user.uid, user.email, user.role) {
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
-            db.collection("deferralRequests")
-                .whereEqualTo("userId", user.uid)
-                .whereEqualTo("status", "scheduled")
-                .addSnapshotListener { snapshot, _ ->
-                    scheduledRequests = snapshot?.documents?.mapNotNull { doc ->
-                        doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
-                    } ?: emptyList()
-                }
+            
+            if (user.role == "faculty") {
+                // Faculty: Fetch exams where they are the professor
+                db.collection("deferralRequests")
+                    .whereEqualTo("professorEmail", user.email)
+                    .whereEqualTo("status", "scheduled")
+                    .addSnapshotListener { snapshot, _ ->
+                        scheduledRequests = snapshot?.documents?.mapNotNull { doc ->
+                            doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
+                        } ?: emptyList()
+                    }
+                
+                // Faculty: Also see all rooms (available for booking or viewing)
+                db.collection("rooms")
+                    .addSnapshotListener { snapshot, _ ->
+                        availableRooms = snapshot?.documents?.mapNotNull { doc ->
+                            val data = doc.data ?: return@mapNotNull null
+                            RoomInfo(
+                                id = doc.id,
+                                roomNumber = data["roomNumber"] as? String ?: "",
+                                date = data["date"] as? String ?: "",
+                                startTime = data["startTime"] as? String ?: "",
+                                endTime = data["endTime"] as? String ?: "",
+                                capacity = (data["capacity"] as? Number)?.toInt() ?: 0
+                            )
+                        } ?: emptyList()
+                    }
+            } else {
+                // Student: Fetch scheduled exam requests for the specific user
+                db.collection("deferralRequests")
+                    .whereEqualTo("userId", user.uid)
+                    .whereEqualTo("status", "scheduled")
+                    .addSnapshotListener { snapshot, _ ->
+                        scheduledRequests = snapshot?.documents?.mapNotNull { doc ->
+                            doc.toObject(DeferralRequest::class.java)?.copy(id = doc.id)
+                        } ?: emptyList()
+                    }
+            }
         } else {
             // Mock data for previewing the UI
             val today = Calendar.getInstance()
@@ -58,14 +92,15 @@ fun ScheduleScreen(user: UserProfile) {
                     startTime = "09:00",
                     endTime = "11:00",
                     roomNumber = "A101"
-                ),
-                DeferralRequest(
-                    course = "MATH202",
-                    status = "scheduled",
-                    scheduledDate = DateUtils.formatDateForComparison(day2.timeInMillis),
+                )
+            )
+            availableRooms = listOf(
+                RoomInfo(
+                    roomNumber = "B202",
+                    date = DateUtils.formatDateForComparison(day2.timeInMillis),
                     startTime = "13:00",
                     endTime = "15:00",
-                    roomNumber = "B202"
+                    capacity = 30
                 )
             )
         }
@@ -74,14 +109,17 @@ fun ScheduleScreen(user: UserProfile) {
     var currentMonth by remember { mutableStateOf(Calendar.getInstance()) }
     var selectedDate by remember { mutableStateOf(Calendar.getInstance()) }
 
-    // Set of date strings that have scheduled exams for quick lookup
-    val scheduledDates = remember(scheduledRequests) {
-        scheduledRequests.map { it.scheduledDate }.toSet()
+    // Set of date strings that have scheduled items (exams or rooms) for quick lookup
+    val scheduledDates = remember(scheduledRequests, availableRooms) {
+        (scheduledRequests.map { it.scheduledDate } + availableRooms.map { it.date }).toSet()
     }
 
     val selectedDateStr = DateUtils.formatDateForComparison(selectedDate.timeInMillis)
     val sessionsOnSelectedDate = remember(selectedDateStr, scheduledRequests) {
         scheduledRequests.filter { it.scheduledDate == selectedDateStr }
+    }
+    val roomsOnSelectedDate = remember(selectedDateStr, availableRooms) {
+        availableRooms.filter { it.date == selectedDateStr }
     }
 
     Column(
@@ -97,7 +135,7 @@ fun ScheduleScreen(user: UserProfile) {
             color = MaterialTheme.colorScheme.primary
         )
 
-        // Custom Calendar View with Indicators for scheduled exams
+        // Custom Calendar View with Indicators for scheduled exams or available rooms
         CalendarView(
             currentMonth = currentMonth,
             selectedDate = selectedDate,
@@ -113,25 +151,52 @@ fun ScheduleScreen(user: UserProfile) {
             fontWeight = FontWeight.Bold
         )
 
-        // Display sessions or an empty state if no exams are scheduled for the selected day
-        if (sessionsOnSelectedDate.isEmpty()) {
+        // Display sessions and/or available rooms
+        if (sessionsOnSelectedDate.isEmpty() && roomsOnSelectedDate.isEmpty()) {
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    "No sessions scheduled for this day.",
+                    "No sessions or available rooms for this day.",
                     color = Color.Gray,
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
         } else {
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                items(sessionsOnSelectedDate) { request ->
-                    ScheduledSessionItem(request)
+                if (sessionsOnSelectedDate.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Scheduled Exams",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    items(sessionsOnSelectedDate) { request ->
+                        ScheduledSessionItem(request)
+                    }
+                }
+                
+                if (roomsOnSelectedDate.isNotEmpty()) {
+                    item {
+                        if (sessionsOnSelectedDate.isNotEmpty()) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        }
+                        Text(
+                            "Available Rooms",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    items(roomsOnSelectedDate) { room ->
+                        RoomItem(room)
+                    }
                 }
             }
         }
@@ -308,6 +373,55 @@ fun ScheduledSessionItem(request: DeferralRequest) {
     }
 }
 
+/**
+ * Reusable card item representing an available exam room.
+ */
+@Composable
+fun RoomItem(room: RoomInfo) {
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    text = "Room: ${room.roomNumber}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = MaterialTheme.shapes.extraSmall
+                ) {
+                    Text(
+                        text = "Available",
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Capacity: ${room.capacity}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(modifier = Modifier.width(16.dp))
+                Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "${room.startTime} - ${room.endTime}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 fun ScheduleScreenPreview() {
@@ -317,6 +431,19 @@ fun ScheduleScreenPreview() {
             color = MaterialTheme.colorScheme.background
         ) {
             ScheduleScreen(user = UserProfile(uid = "student_123", role = "student"))
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun FacultyScheduleScreenPreview() {
+    AppTheme {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            ScheduleScreen(user = UserProfile(uid = "faculty_123", email = "prof@test.com", role = "faculty"))
         }
     }
 }
