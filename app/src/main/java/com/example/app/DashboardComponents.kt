@@ -350,6 +350,7 @@ fun BookExamDialog(
 
 /**
  * Card component for displaying exam room details.
+ * Reverts capacity display to a single number (total capacity) for Admins and Proctors.
  */
 @Composable
 fun RoomItem(room: RoomInfo, onRemove: (() -> Unit)? = null) {
@@ -403,7 +404,8 @@ fun RoomItem(room: RoomInfo, onRemove: (() -> Unit)? = null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Groups, null, modifier = Modifier.size(14.dp), tint = Color.Gray)
                             Spacer(Modifier.width(4.dp))
-                            Text("${room.studentCount}/${room.capacity}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                            // REVERTED: Show only total capacity for Admin/Proctor dashboards
+                            Text("Capacity: ${room.capacity}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                         }
                         
                         if (room.assignedProctorIds.isNotEmpty()) {
