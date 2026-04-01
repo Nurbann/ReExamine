@@ -70,8 +70,7 @@ fun SettingsScreen(
                 IconButton(onClick = onNavigateBack, modifier = Modifier.offset(x = (-12).dp)) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack, 
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.primary
+                        contentDescription = "Back"
                     )
                 }
                 Text(
