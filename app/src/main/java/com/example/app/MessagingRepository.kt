@@ -58,6 +58,15 @@ class MessagingRepository(
             batch.set(messageRef, messageData)
             batch.set(conversationRef, conversationData, SetOptions.merge())
         }.await()
+
+        val recipientId = getRecipientId(currentUser.uid, participants)
+        if (recipientId != null) {
+            NotificationRepository.createNotification(
+                userId = recipientId,
+                title = "New message",
+                message = "${currentUser.email}: $trimmedText"
+            )
+        }
     }
 
     fun listenForMessages(
@@ -174,6 +183,12 @@ class MessagingRepository(
                 role = doc.getString("role") ?: "student"
             )
         }.sortedWith(compareBy<UserProfile> { it.role }.thenBy { it.email })
+    }
+    private fun getRecipientId(
+        currentUserId: String,
+        participants: List<String>
+    ): String? {
+        return participants.firstOrNull { it != currentUserId }
     }
     }
 

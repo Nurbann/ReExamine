@@ -11,6 +11,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
+fun formatMessageTime(timestamp: com.google.firebase.Timestamp?): String {
+    if (timestamp == null) return ""
+
+    val date = timestamp.toDate()
+    val format = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault())
+    return format.format(date)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(
@@ -77,6 +85,15 @@ fun ChatScreen(
                                 text = message.text,
                                 style = MaterialTheme.typography.bodyLarge
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Text(
+                                    text = formatMessageTime(message.timestamp),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
                         }
                     }
                 }

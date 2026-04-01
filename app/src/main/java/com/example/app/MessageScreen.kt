@@ -52,8 +52,11 @@ fun MessageScreen(
         ) {
             Text(
                 text = "Messages",
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(24.dp)
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
             )
 
             when {
@@ -68,10 +71,16 @@ fun MessageScreen(
 
                 state.conversations.isEmpty() -> {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("No conversations yet")
+                        Text(
+                            text = "No previous conversations. Tap the plus button to start a chat.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 
