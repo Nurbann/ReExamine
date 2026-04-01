@@ -16,6 +16,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.*
 import androidx.compose.ui.Modifier
+import com.example.app.ui.theme.AppTheme
 
 @Composable
 fun AppRoot(vm: AuthViewModel = viewModel()) {
@@ -31,118 +32,124 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
     var openChatParticipants by remember { mutableStateOf<List<String>?>(null) }
 
     if (state.user == null) {
-        when (currentScreen) {
-            "welcome" -> WelcomeScreen(
-                onNavigateToLogin = { currentScreen = "login" },
-                onNavigateToSignUp = { currentScreen = "signup" }
-            )
+        // Force Light Theme for pre-login screens
+        AppTheme(darkTheme = false) {
+            when (currentScreen) {
+                "welcome" -> WelcomeScreen(
+                    onNavigateToLogin = { currentScreen = "login" },
+                    onNavigateToSignUp = { currentScreen = "signup" }
+                )
 
-            "login" -> LoginScreen(
-                onNavigateBack = { currentScreen = "welcome" },
-                onNavigateToSignUp = { currentScreen = "signup" },
-                onNavigateToForgotPassword = { currentScreen = "forgot_password" }
-            )
+                "login" -> LoginScreen(
+                    onNavigateBack = { currentScreen = "welcome" },
+                    onNavigateToSignUp = { currentScreen = "signup" },
+                    onNavigateToForgotPassword = { currentScreen = "forgot_password" }
+                )
 
-            "signup" -> SignupScreen(
-                onNavigateBack = { currentScreen = "welcome" },
-                onNavigateToLogin = { currentScreen = "login" }
-            )
+                "signup" -> SignupScreen(
+                    onNavigateBack = { currentScreen = "welcome" },
+                    onNavigateToLogin = { currentScreen = "login" }
+                )
 
-            "forgot_password" -> ForgotPasswordScreen(
-                onNavigateBack = { currentScreen = "login" }
-            )
+                "forgot_password" -> ForgotPasswordScreen(
+                    onNavigateBack = { currentScreen = "login" }
+                )
+            }
         }
     } else {
         var selectedTab by remember { mutableStateOf("home") }
 
-        if (showSettings) {
-            SettingsScreen(
-                onSignOut = {
-                    vm.signOut()
-                    currentScreen = "welcome"
-                    showSettings = false
-                },
-                onNavigateBack = { showSettings = false }
-            )
-        } else if (showDeferralForm) {
-            DeferralForm(
-                onNavigateBack = { showDeferralForm = false }
-            )
-        } else if (showNotifications) {
-            NotificationScreen(
-                onNavigateBack = { showNotifications = false }
-            )
-        } else if (openConversationId != null && openChatParticipants != null) {
-            ChatScreen(
-                conversationId = openConversationId!!,
-                participants = openChatParticipants!!,
-                onNavigateBack = {
-                    openConversationId = null
-                    openChatParticipants = null
-                }
-            )
-        } else {
-            Scaffold(
-                bottomBar = {
-                    NavigationBar {
-                        NavigationBarItem(
-                            selected = selectedTab == "home",
-                            onClick = { selectedTab = "home" },
-                            icon = { Icon(Icons.Default.Home, null) },
-                            label = { Text("Home") }
-                        )
-
-                        NavigationBarItem(
-                            selected = selectedTab == "schedule",
-                            onClick = { selectedTab = "schedule" },
-                            icon = { Icon(Icons.Default.DateRange, null) },
-                            label = { Text("Schedule") }
-                        )
-
-                        NavigationBarItem(
-                            selected = selectedTab == "messages",
-                            onClick = { selectedTab = "messages" },
-                            icon = { Icon(Icons.Default.ChatBubbleOutline, null) },
-                            label = { Text("Messages") }
-                        )
-
-                        NavigationBarItem(
-                            selected = selectedTab == "profile",
-                            onClick = { selectedTab = "profile" },
-                            icon = { Icon(Icons.Default.Person, null) },
-                            label = { Text("Profile") }
-                        )
+        // Use the saved theme preference for post-login screens
+        AppTheme(darkTheme = ThemeState.isDarkMode.value) {
+            if (showSettings) {
+                SettingsScreen(
+                    onSignOut = {
+                        vm.signOut()
+                        currentScreen = "welcome"
+                        showSettings = false
+                    },
+                    onNavigateBack = { showSettings = false }
+                )
+            } else if (showDeferralForm) {
+                DeferralForm(
+                    onNavigateBack = { showDeferralForm = false }
+                )
+            } else if (showNotifications) {
+                NotificationScreen(
+                    onNavigateBack = { showNotifications = false }
+                )
+            } else if (openConversationId != null && openChatParticipants != null) {
+                ChatScreen(
+                    conversationId = openConversationId!!,
+                    participants = openChatParticipants!!,
+                    onNavigateBack = {
+                        openConversationId = null
+                        openChatParticipants = null
                     }
-                }
-            ) { padding ->
-                Box(Modifier.padding(padding)) {
-                    when (selectedTab) {
-                        "home" -> DashboardScreen(
-                            user = state.user,
-                            onNavigateToDeferralForm = { showDeferralForm = true },
-                            onNavigateToNotifications = { showNotifications = true }
-                        )
+                )
+            } else {
+                Scaffold(
+                    bottomBar = {
+                        NavigationBar {
+                            NavigationBarItem(
+                                selected = selectedTab == "home",
+                                onClick = { selectedTab = "home" },
+                                icon = { Icon(Icons.Default.Home, null) },
+                                label = { Text("Home") }
+                            )
 
-                        "schedule" -> {
-                            when (user.role) {
-                                "admin" -> AdminScheduleScreen()
-                                "proctor" -> ProctorScheduleScreen(user)
-                                else -> ScheduleScreen(user)
-                            }
+                            NavigationBarItem(
+                                selected = selectedTab == "schedule",
+                                onClick = { selectedTab = "schedule" },
+                                icon = { Icon(Icons.Default.DateRange, null) },
+                                label = { Text("Schedule") }
+                            )
+
+                            NavigationBarItem(
+                                selected = selectedTab == "messages",
+                                onClick = { selectedTab = "messages" },
+                                icon = { Icon(Icons.Default.ChatBubbleOutline, null) },
+                                label = { Text("Messages") }
+                            )
+
+                            NavigationBarItem(
+                                selected = selectedTab == "profile",
+                                onClick = { selectedTab = "profile" },
+                                icon = { Icon(Icons.Default.Person, null) },
+                                label = { Text("Profile") }
+                            )
                         }
+                    }
+                ) { padding ->
+                    Box(Modifier.padding(padding)) {
+                        when (selectedTab) {
+                            "home" -> DashboardScreen(
+                                user = state.user,
+                                onNavigateToDeferralForm = { showDeferralForm = true },
+                                onNavigateToNotifications = { showNotifications = true }
+                            )
 
-                        "messages" -> MessageScreen(
-                            currentUser = user,
-                            onOpenChat = { conversationId, participants ->
-                                openConversationId = conversationId
-                                openChatParticipants = participants
+                            "schedule" -> {
+                                when (user.role) {
+                                    "admin" -> AdminScheduleScreen()
+                                    "proctor" -> ProctorScheduleScreen(user)
+                                    else -> ScheduleScreen(user)
+                                }
                             }
-                        )
 
-                        "profile" -> ProfileScreen(
-                            user = state.user,
-                            onNavigateToSettings = { showSettings = true }
-                        )
+                            "messages" -> MessageScreen(
+                                currentUser = user,
+                                onOpenChat = { conversationId, participants ->
+                                    openConversationId = conversationId
+                                    openChatParticipants = participants
+                                }
+                            )
+
+                            "profile" -> ProfileScreen(
+                                user = state.user,
+                                onNavigateToSettings = { showSettings = true }
+                            )
+                        }
                     }
                 }
             }
