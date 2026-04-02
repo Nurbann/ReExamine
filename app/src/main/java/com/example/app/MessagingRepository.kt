@@ -24,7 +24,9 @@ class MessagingRepository(
         return UserProfile(
             uid = doc.getString("uid") ?: "",
             email = doc.getString("email") ?: "",
-            role = doc.getString("role") ?: "student"
+            role = doc.getString("role") ?: "student",
+            firstName = doc.getString("firstName") ?: "",
+            lastName = doc.getString("lastName") ?: ""
         )
     }
 
@@ -41,7 +43,19 @@ class MessagingRepository(
         val conversationRef = db.collection("conversations").document(conversationId)
         val messageRef = conversationRef.collection("messages").document()
 
-        val senderName = currentUser.email ?: "User"
+        val participantDisplayNames = mutableMapOf<String, String>()
+
+        participants.forEach { uid ->
+            val userSnap = db.collection("users").document(uid).get().await()
+
+            val firstName = userSnap.getString("firstName") ?: ""
+            val lastName = userSnap.getString("lastName") ?: ""
+            val email = userSnap.getString("email") ?: ""
+
+            participantDisplayNames[uid] = buildDisplayName(firstName, lastName, email)
+        }
+
+        val senderName = participantDisplayNames[currentUser.uid] ?: (currentUser.email ?: "User")
 
         val messageData = mapOf(
             "senderId" to currentUser.uid,
@@ -50,13 +64,10 @@ class MessagingRepository(
             "timestamp" to FieldValue.serverTimestamp()
         )
 
-        val senderEmail = currentUser.email ?: "User"
-
         val conversationData = mapOf(
             "participants" to participants,
+            "participantDisplayNames" to participantDisplayNames,
             "lastMessage" to trimmedText,
-            "lastSenderName" to senderEmail,
-            "lastSenderEmail" to senderEmail,
             "updatedAt" to FieldValue.serverTimestamp()
         )
 
@@ -65,7 +76,6 @@ class MessagingRepository(
             batch.set(conversationRef, conversationData, SetOptions.merge())
         }.await()
 
-        //create in-app notification
         val recipientId = getRecipientId(currentUser.uid, participants)
         if (recipientId != null) {
             NotificationRepository.createNotification(
@@ -75,7 +85,6 @@ class MessagingRepository(
             )
         }
     }
-
     fun listenForMessages(
         conversationId: String,
         onMessagesChanged: (List<Message>) -> Unit,
@@ -133,19 +142,19 @@ class MessagingRepository(
                     return@addSnapshotListener
                 }
 
-                val conversations = snapshot.documents.map { doc ->
-                    val storedName = doc.getString("lastSenderName") ?: ""
-                    val storedEmail = doc.getString("lastSenderEmail") ?: ""
+                val conversations = snapshot.documents.mapNotNull { doc ->
+                    val participants = doc.get("participants") as? List<*> ?: return@mapNotNull null
+                    val otherUserId = participants.firstOrNull { it != currentUser.uid } as? String
+                        ?: return@mapNotNull null
 
-                    val displayName = when {
-                        storedName.isNotBlank() && storedName != "User" -> storedName
-                        storedEmail.isNotBlank() -> storedEmail
-                        else -> "User"
-                    }
+                    val displayMap =
+                        doc.get("participantDisplayNames") as? Map<*, *> ?: emptyMap<String, String>()
+
+                    val otherUserDisplayName = displayMap[otherUserId] as? String ?: "User"
 
                     ConversationPreview(
                         id = doc.id,
-                        name = displayName,
+                        name = otherUserDisplayName,
                         snippet = doc.getString("lastMessage") ?: "",
                         time = "",
                         isUnread = false,
@@ -153,7 +162,6 @@ class MessagingRepository(
                     )
                 }
 
-                //ALWAYS update UI
                 onConversationsChanged(conversations)
             }
     }
@@ -191,9 +199,30 @@ class MessagingRepository(
             UserProfile(
                 uid = uid,
                 email = doc.getString("email") ?: "",
-                role = doc.getString("role") ?: "student"
+                role = doc.getString("role") ?: "student",
+                firstName = doc.getString("firstName") ?: "",
+                lastName = doc.getString("lastName") ?: ""
             )
         }.sortedWith(compareBy<UserProfile> { it.role }.thenBy { it.email })
+
+
+    }
+
+    private fun buildDisplayName(
+        firstName: String,
+        lastName: String,
+        email: String
+    ): String {
+        val fullName = listOf(firstName, lastName)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+
+        if (fullName.isNotBlank()) return fullName
+
+        val trimmedEmail = email.substringBefore("@").trim()
+        if (trimmedEmail.isNotBlank()) return trimmedEmail
+
+        return "User"
     }
 
     private fun getRecipientId(
