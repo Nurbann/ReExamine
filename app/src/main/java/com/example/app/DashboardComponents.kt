@@ -1,5 +1,6 @@
 package com.example.app
 
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -82,6 +83,8 @@ fun DeferralRequestItem(
     onDeny: (() -> Unit)? = null,
     onBook: (() -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -134,8 +137,24 @@ fun DeferralRequestItem(
 
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = "Reason: ${request.reason}", style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-            if (request.fileName != null) {
-                Text(text = "Attached Doc: ${request.fileName}", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+            
+            if (request.fileUrl != null && request.fileUrl.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(request.fileUrl))
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(text = "View Evidence: ${request.fileName ?: "Document"}", style = MaterialTheme.typography.labelMedium)
+                }
+            } else if (request.fileName != null) {
+                Text(text = "Attached Doc: ${request.fileName} (No Link)", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
             }
 
             if (onAccept != null || onDeny != null || onBook != null) {

@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.sp
 import com.example.app.ui.theme.AppTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.FirebaseStorage
 import com.example.app.utils.NotificationHelper
+import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -296,61 +298,73 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                         onClick = {
                             val user = FirebaseAuth.getInstance().currentUser ?: return@Button
                             val db = FirebaseFirestore.getInstance()
+                            val storage = FirebaseStorage.getInstance()
                             isSubmitting = true
 
-                            val request = hashMapOf(
-                                "userId" to user.uid,
-                                "studentId" to studentId,
-                                "firstName" to firstName,
-                                "lastName" to lastName,
-                                "class" to courseClass,
-                                "section" to section,
-                                "professorEmail" to professorEmail,
-                                "requestedDate" to requestedDate,
-                                "reason" to reason,
-                                "fileName" to uploadedFileName,
-                                "status" to "pending",
-                                "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                            )
+                            fun submitRequest(fileUrl: String? = null) {
+                                val request = hashMapOf(
+                                    "userId" to user.uid,
+                                    "studentId" to studentId,
+                                    "firstName" to firstName,
+                                    "lastName" to lastName,
+                                    "class" to courseClass,
+                                    "section" to section,
+                                    "professorEmail" to professorEmail,
+                                    "requestedDate" to requestedDate,
+                                    "reason" to reason,
+                                    "fileName" to uploadedFileName,
+                                    "fileUrl" to fileUrl,
+                                    "status" to "pending",
+                                    "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                )
 
-                            db.collection("deferralRequests")
-                                .add(request)
-                                .addOnSuccessListener {
-                                    NotificationRepository.createNotification(
-                                        user.uid,
-                                        "Deferral Request Submitted",
-                                        "Your request for $courseClass has been received."
-                                    )
+                                db.collection("deferralRequests")
+                                    .add(request)
+                                    .addOnSuccessListener {
+                                        NotificationRepository.createNotification(
+                                            user.uid,
+                                            "Deferral Request Submitted",
+                                            "Your request for $courseClass has been received."
+                                        )
 
-                                    //  Notify FACULTY
-
-                                    val db = FirebaseFirestore.getInstance()
-                                    db.collection("users")
-
-                                        .whereEqualTo("email", professorEmail) //  make sure this exists
-                                        .get()
-                                        .addOnSuccessListener { result ->
-                                            val facultyId = result.documents.firstOrNull()?.id
-                                            if (facultyId != null) {
-
-                                                NotificationHelper.sendNotification(
-                                                   userId = facultyId,
-                                                    title = "New Deferral Request",
-                                                    message = "A new request for $courseClass section $section has been submitted."
-
-
-                                                )
-
+                                        //  Notify FACULTY
+                                        db.collection("users")
+                                            .whereEqualTo("email", professorEmail)
+                                            .get()
+                                            .addOnSuccessListener { result ->
+                                                val facultyId = result.documents.firstOrNull()?.id
+                                                if (facultyId != null) {
+                                                    NotificationHelper.sendNotification(
+                                                       userId = facultyId,
+                                                        title = "New Deferral Request",
+                                                        message = "A new request for $courseClass section $section has been submitted."
+                                                    )
+                                                }
                                             }
+                                        isSubmitting = false
+                                        submitted = true
+                                    }
+                                    .addOnFailureListener { e ->
+                                        isSubmitting = false
+                                        Toast.makeText(context, "Failed to submit request: ${e.message}", Toast.LENGTH_LONG).show()
+                                    }
+                            }
 
+                            if (selectedUri != null) {
+                                val fileRef = storage.reference.child("deferrals/${user.uid}/${UUID.randomUUID()}_$uploadedFileName")
+                                fileRef.putFile(selectedUri!!)
+                                    .addOnSuccessListener {
+                                        fileRef.downloadUrl.addOnSuccessListener { uri ->
+                                            submitRequest(uri.toString())
                                         }
-                                    isSubmitting = false
-                                    submitted = true
-                                }
-                                .addOnFailureListener { e ->
-                                    isSubmitting = false
-                                    Toast.makeText(context, "Failed to submit: ${e.message}", Toast.LENGTH_LONG).show()
-                                }
+                                    }
+                                    .addOnFailureListener { e ->
+                                        isSubmitting = false
+                                        Toast.makeText(context, "Failed to upload file: ${e.message}", Toast.LENGTH_LONG).show()
+                                    }
+                            } else {
+                                submitRequest()
+                            }
                         },
                         modifier = Modifier
                             .fillMaxWidth()

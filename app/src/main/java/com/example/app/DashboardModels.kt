@@ -19,6 +19,7 @@ data class DeferralRequest(
     val reason: String = "",
     val status: String = "pending", // Can be pending, accepted, denied, or scheduled
     val fileName: String? = null,
+    val fileUrl: String? = null, // Added to store the link to the uploaded evidence
     val roomNumber: String = "",
     val scheduledDate: String = "",
     val startTime: String = "",
