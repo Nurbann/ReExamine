@@ -26,6 +26,7 @@ fun AdminDashboard(
     var unreadCount by remember { mutableIntStateOf(0) }
     var allRequests by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
     var rooms by remember { mutableStateOf<List<RoomInfo>>(emptyList()) }
+    var selectedRoomForExams by remember { mutableStateOf<RoomInfo?>(null) }
 
     val isPreview = LocalInspectionMode.current
 
@@ -67,6 +68,13 @@ fun AdminDashboard(
                     } ?: emptyList()
                 }
         }
+    }
+
+    if (selectedRoomForExams != null) {
+        RoomExamsDialog(
+            room = selectedRoomForExams!!,
+            onDismiss = { selectedRoomForExams = null }
+        )
     }
 
     Scaffold { padding ->
@@ -143,11 +151,11 @@ fun AdminDashboard(
                      RoomInfo(roomNumber = "B202", date = "10/28/2023", startTime = "13:00", endTime = "15:00", capacity = 30)
                  )
                  items(mockRooms) { room ->
-                     RoomItem(room, onRemove = null)
+                     RoomItem(room, onRemove = null, onClick = { selectedRoomForExams = room })
                  }
             } else {
                 items(rooms) { room ->
-                    RoomItem(room, onRemove = null)
+                    RoomItem(room, onRemove = null, onClick = { selectedRoomForExams = room })
                 }
             }
         }

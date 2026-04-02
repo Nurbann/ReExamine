@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -19,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.FirebaseFirestore
 
@@ -256,13 +259,14 @@ fun BookExamDialog(
     request: DeferralRequest,
     rooms: List<RoomInfo>,
     onDismiss: () -> Unit,
-    onBook: (roomId: String, roomNumber: String, scheduledDate: String, startTime: String, endTime: String, examFileName: String) -> Unit
+    onBook: (roomId: String, roomNumber: String, scheduledDate: String, startTime: String, endTime: String, examFileName: String, examFileUri: Uri?) -> Unit
 ) {
     val context = LocalContext.current
     var selectedRoomInfo by remember { mutableStateOf<RoomInfo?>(null) }
     var startTime by remember { mutableStateOf("") }
     var endTime by remember { mutableStateOf("") }
     var examFileName by remember { mutableStateOf("") }
+    var examFileUri by remember { mutableStateOf<Uri?>(null) }
     var isUploading by remember { mutableStateOf(false) }
 
     val selectableRooms = rooms.filter { it.capacity > 0 }
@@ -271,6 +275,7 @@ fun BookExamDialog(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
+            examFileUri = it
             isUploading = true
             val cursor = context.contentResolver.query(it, null, null, null, null)
             cursor?.use { c ->
@@ -280,7 +285,7 @@ fun BookExamDialog(
                 }
             }
             if (examFileName.isEmpty()) {
-                examFileName = it.path?.substringAfterLast('/') ?: "exam_file"
+                examFileName = it.path?.substringAfterLast('/') ?: "file"
             }
             isUploading = false
         }
@@ -332,7 +337,7 @@ fun BookExamDialog(
                 }
 
                 Button(
-                    onClick = { launcher.launch("application/pdf") },
+                    onClick = { launcher.launch("*/*") },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
                 ) {
@@ -341,7 +346,7 @@ fun BookExamDialog(
                     } else {
                         Icon(Icons.Default.CloudUpload, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (examFileName.isEmpty()) "Upload Exam Paper (Optional)" else "Exam Uploaded")
+                        Text(if (examFileName.isEmpty()) "Upload File (Optional)" else "File Uploaded")
                     }
                 }
                 if (examFileName.isNotEmpty()) {
@@ -353,7 +358,7 @@ fun BookExamDialog(
             Button(
                 onClick = { 
                     selectedRoomInfo?.let { room ->
-                        onBook(room.id, room.roomNumber, room.date, startTime, endTime, examFileName)
+                        onBook(room.id, room.roomNumber, room.date, startTime, endTime, examFileName, examFileUri)
                     }
                 },
                 enabled = selectedRoomInfo != null && startTime.isNotEmpty() && endTime.isNotEmpty()
@@ -372,9 +377,15 @@ fun BookExamDialog(
  * Reverts capacity display to a single number (total capacity) for Admins and Proctors.
  */
 @Composable
-fun RoomItem(room: RoomInfo, onRemove: (() -> Unit)? = null) {
+fun RoomItem(
+    room: RoomInfo,
+    onRemove: (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null
+) {
     OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.outlinedCardColors(
             containerColor = MaterialTheme.colorScheme.surface
@@ -487,6 +498,81 @@ fun AddRoomDialog(onDismiss: () -> Unit) {
             }) { Text("Create") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+/**
+ * Dialog for admins to view exams uploaded for a specific room.
+ */
+@Composable
+fun RoomExamsDialog(room: RoomInfo, onDismiss: () -> Unit) {
+    var exams by remember { mutableStateOf<List<DeferralRequest>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+
+    LaunchedEffect(room.roomNumber) {
+        FirebaseFirestore.getInstance().collection("deferralRequests")
+            .whereEqualTo("roomNumber", room.roomNumber)
+            .whereEqualTo("status", "scheduled")
+            .get()
+            .addOnSuccessListener { snapshot ->
+                exams = snapshot.documents.mapNotNull { it.toObject(DeferralRequest::class.java)?.copy(id = it.id) }
+                    .filter { it.examFileName.isNotEmpty() }
+                isLoading = false
+            }
+            .addOnFailureListener {
+                isLoading = false
+            }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Exams for Room ${room.roomNumber}") },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (isLoading) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else if (exams.isEmpty()) {
+                    Text("No exams uploaded for this room yet.")
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                        items(exams) { exam ->
+                            ListItem(
+                                headlineContent = { Text(exam.course, fontWeight = FontWeight.Bold) },
+                                supportingContent = { 
+                                    val name = "${exam.firstName} ${exam.lastName}".trim()
+                                    Column {
+                                        Text("Student: ${name.ifEmpty { "Unknown" }}")
+                                        if (!exam.examFileUrl.isNullOrEmpty()) {
+                                            Text(
+                                                text = "File: ${exam.examFileName}",
+                                                color = MaterialTheme.colorScheme.primary,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    textDecoration = TextDecoration.Underline
+                                                ),
+                                                modifier = Modifier.clickable {
+                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(exam.examFileUrl))
+                                                    context.startActivity(intent)
+                                                }
+                                            )
+                                        } else {
+                                            Text("File: ${exam.examFileName}")
+                                        }
+                                    }
+                                },
+                                leadingContent = { Icon(Icons.Default.Description, null) }
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
     )
 }
 

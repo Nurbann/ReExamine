@@ -1,6 +1,11 @@
 package com.example.app
 
 import com.example.app.utils.NotificationHelper
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,7 +19,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.FirebaseStorage
+import java.util.UUID
 
 @Composable
 fun FacultyDashboard(
@@ -90,45 +98,74 @@ fun FacultyDashboard(
 
     // Booking dialog
     selectedRequestForBooking?.let { request ->
+        val db = FirebaseFirestore.getInstance()
+        val storage = FirebaseStorage.getInstance()
+
         BookExamDialog(
             request = request,
             rooms = availableRooms,
             onDismiss = { selectedRequestForBooking = null },
-            onBook = { roomId, roomNum, date, start, end, file ->
-                val db = FirebaseFirestore.getInstance()
-
-                db.collection("deferralRequests")
-                    .document(request.id)
-                    .update(
-                        mapOf(
-                            "roomNumber" to roomNum,
-                            "scheduledDate" to date,
-                            "startTime" to start,
-                            "endTime" to end,
-                            "examFileName" to file,
-                            "status" to "scheduled"
-                        )
+            onBook = { roomId, roomNum, date, start, end, fileName, fileUri ->
+                
+                fun updateFirestore(fileUrl: String? = null) {
+                    val updates = mutableMapOf<String, Any>(
+                        "roomNumber" to roomNum,
+                        "scheduledDate" to date,
+                        "startTime" to start,
+                        "endTime" to end,
+                        "examFileName" to fileName,
+                        "status" to "scheduled"
                     )
-                    .addOnSuccessListener {
-                        // SEND NOTIFICATION
-                        NotificationHelper.sendNotification(
-                            userId = request.userId,
-                            title = "Exam Scheduled",
-                            message = "Your ${request.course} exam has been scheduled.",
-                            type = "EXAM_SCHEDULED"
-                        )
+                    if (fileUrl != null) {
+                        updates["examFileUrl"] = fileUrl
                     }
 
-                // Update room capacity
-                db.collection("rooms").document(roomId).get()
-                    .addOnSuccessListener { doc ->
-                        val currentCap = doc.getLong("capacity")?.toInt() ?: 0
-                        if (currentCap > 0) {
-                            db.collection("rooms")
-                                .document(roomId)
-                                .update("capacity", currentCap - 1)
+                    db.collection("deferralRequests")
+                        .document(request.id)
+                        .update(updates)
+                        .addOnSuccessListener {
+                            // SEND NOTIFICATION
+                            NotificationHelper.sendNotification(
+                                userId = request.userId,
+                                title = "Exam Scheduled",
+                                message = "Your ${request.course} exam has been scheduled in Room $roomNum.",
+                                type = "EXAM_SCHEDULED"
+                            )
+                            
+                            // Update room capacity
+                            db.collection("rooms").document(roomId).get()
+                                .addOnSuccessListener { doc ->
+                                    val currentCap = doc.getLong("capacity")?.toInt() ?: 0
+                                    if (currentCap > 0) {
+                                        db.collection("rooms")
+                                            .document(roomId)
+                                            .update("capacity", currentCap - 1)
+                                    }
+                                }
+                            
+                            Toast.makeText(context, "Exam booked successfully!", Toast.LENGTH_SHORT).show()
                         }
-                    }
+                        .addOnFailureListener { e ->
+                            Toast.makeText(context, "Failed to book exam: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                }
+
+                if (fileUri != null) {
+                    // Try using current user ID from Auth directly if UserProfile uid is causing issues
+                    val currentUid = FirebaseAuth.getInstance().currentUser?.uid ?: user.uid
+                    val fileRef = storage.reference.child("exams/$currentUid/${UUID.randomUUID()}_$fileName")
+                    fileRef.putFile(fileUri)
+                        .addOnSuccessListener {
+                            fileRef.downloadUrl.addOnSuccessListener { uri ->
+                                updateFirestore(uri.toString())
+                            }
+                        }
+                        .addOnFailureListener { e ->
+                            Toast.makeText(context, "File upload failed: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                } else {
+                    updateFirestore()
+                }
 
                 selectedRequestForBooking = null
             }

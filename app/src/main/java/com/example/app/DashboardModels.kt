@@ -24,7 +24,8 @@ data class DeferralRequest(
     val scheduledDate: String = "",
     val startTime: String = "",
     val endTime: String = "",
-    val examFileName: String = ""
+    val examFileName: String = "",
+    val examFileUrl: String? = null // Added to store the link to the uploaded exam paper
 )
 
 /**
