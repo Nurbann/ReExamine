@@ -41,16 +41,22 @@ class MessagingRepository(
         val conversationRef = db.collection("conversations").document(conversationId)
         val messageRef = conversationRef.collection("messages").document()
 
+        val senderName = currentUser.email ?: "User"
+
         val messageData = mapOf(
             "senderId" to currentUser.uid,
-            "senderName" to (currentUser.email ?: "Unknown User"),
+            "senderName" to senderName,
             "text" to trimmedText,
             "timestamp" to FieldValue.serverTimestamp()
         )
 
+        val senderEmail = currentUser.email ?: "User"
+
         val conversationData = mapOf(
             "participants" to participants,
             "lastMessage" to trimmedText,
+            "lastSenderName" to senderEmail,
+            "lastSenderEmail" to senderEmail,
             "updatedAt" to FieldValue.serverTimestamp()
         )
 
@@ -59,12 +65,13 @@ class MessagingRepository(
             batch.set(conversationRef, conversationData, SetOptions.merge())
         }.await()
 
+        //create in-app notification
         val recipientId = getRecipientId(currentUser.uid, participants)
         if (recipientId != null) {
             NotificationRepository.createNotification(
                 userId = recipientId,
                 title = "New message",
-                message = "${currentUser.email}: $trimmedText"
+                message = "$senderName: $trimmedText"
             )
         }
     }
@@ -79,6 +86,7 @@ class MessagingRepository(
             .collection("messages")
             .orderBy("timestamp", Query.Direction.ASCENDING)
             .addSnapshotListener { snapshot, error ->
+
                 if (error != null) {
                     onError(error.message ?: "Failed to load messages")
                     return@addSnapshotListener
@@ -102,6 +110,7 @@ class MessagingRepository(
         onConversationsChanged: (List<ConversationPreview>) -> Unit,
         onError: (String) -> Unit
     ): ListenerRegistration {
+
         val currentUser = auth.currentUser ?: run {
             onError("User not signed in")
             return object : ListenerRegistration {
@@ -113,40 +122,42 @@ class MessagingRepository(
             .whereArrayContains("participants", currentUser.uid)
             .orderBy("updatedAt", Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
+
                 if (error != null) {
                     onError(error.message ?: "Failed to load conversations")
                     return@addSnapshotListener
                 }
 
-                val conversations = mutableListOf<ConversationPreview>()
-
-                snapshot?.documents?.forEach { doc ->
-                    val participants = doc.get("participants") as? List<String> ?: return@forEach
-                    val otherUserId =
-                        participants.firstOrNull { it != currentUser.uid } ?: return@forEach
-
-                    db.collection("users").document(otherUserId)
-                        .get()
-                        .addOnSuccessListener { userDoc ->
-                            val name = userDoc.getString("email") ?: "User"
-                            val role = userDoc.getString("role") ?: ""
-
-                            conversations.add(
-                                ConversationPreview(
-                                    id = doc.id,
-                                    sender = name,
-                                    snippet = doc.getString("lastMessage") ?: "",
-                                    time = "",
-                                    isUnread = false,
-                                    role = role
-                                )
-                            )
-
-                            onConversationsChanged(conversations)
-                        }
+                if (snapshot == null) {
+                    onConversationsChanged(emptyList())
+                    return@addSnapshotListener
                 }
+
+                val conversations = snapshot.documents.map { doc ->
+                    val storedName = doc.getString("lastSenderName") ?: ""
+                    val storedEmail = doc.getString("lastSenderEmail") ?: ""
+
+                    val displayName = when {
+                        storedName.isNotBlank() && storedName != "User" -> storedName
+                        storedEmail.isNotBlank() -> storedEmail
+                        else -> "User"
+                    }
+
+                    ConversationPreview(
+                        id = doc.id,
+                        name = displayName,
+                        snippet = doc.getString("lastMessage") ?: "",
+                        time = "",
+                        isUnread = false,
+                        role = ""
+                    )
+                }
+
+                //ALWAYS update UI
+                onConversationsChanged(conversations)
             }
     }
+
     private fun allowedRecipientRoles(role: String): List<String> {
         return when (role.lowercase()) {
             "student" -> listOf("faculty")
@@ -184,20 +195,11 @@ class MessagingRepository(
             )
         }.sortedWith(compareBy<UserProfile> { it.role }.thenBy { it.email })
     }
+
     private fun getRecipientId(
         currentUserId: String,
         participants: List<String>
     ): String? {
         return participants.firstOrNull { it != currentUserId }
     }
-    }
-
-private fun allowedRecipientRoles(role: String): List<String> {
-    return when (role.lowercase()) {
-        "student" -> listOf("faculty")
-        "faculty" -> listOf("proctor")
-        "admin" -> listOf("faculty", "proctor")
-        else -> emptyList()
-    }
 }
-
