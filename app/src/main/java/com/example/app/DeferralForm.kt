@@ -247,32 +247,22 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
 
                     // --- Request Details Section ---
                     FormSection(title = "Request Details", icon = Icons.Default.Description) {
-                        OutlinedTextField(
-                            value = requestedDate,
-                            onValueChange = { },
-                            label = { Text("Preferred Exam Session") },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { showRoomPicker = true }
-                                ),
-                            leadingIcon = { Icon(Icons.Default.AccessTime, contentDescription = null) },
-                            readOnly = true,
-                            enabled = false,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                disabledBorderColor = MaterialTheme.colorScheme.outline,
-                                disabledLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            trailingIcon = {
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = "Select Session")
-                            }
-                        )
+                        OutlinedButton(
+                            onClick = { showRoomPicker = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = if (requestedDate.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        ) {
+                            Icon(if (requestedDate.isNotBlank()) Icons.Default.EventAvailable else Icons.Default.AccessTime, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (requestedDate.isBlank()) "Select Preferred Exam Session" else requestedDate,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
                             value = reason,
