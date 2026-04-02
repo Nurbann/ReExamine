@@ -1,5 +1,6 @@
 package com.example.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -8,11 +9,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 fun formatMessageTime(timestamp: com.google.firebase.Timestamp?): String {
-    if (timestamp == null) return ""
+    if (timestamp == null) return "Pending"
 
     val date = timestamp.toDate()
     val format = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault())
@@ -30,9 +32,15 @@ fun ChatScreen(
     val state by messagingViewModel.state.collectAsState()
     var messageText by remember { mutableStateOf("") }
 
-    // load messages
+    val context = LocalContext.current
+    var isOffline by remember { mutableStateOf(false) }
+
     LaunchedEffect(conversationId) {
         messagingViewModel.loadMessages(conversationId)
+    }
+
+    LaunchedEffect(Unit) {
+        isOffline = !isInternetAvailable(context)
     }
 
     Scaffold(
@@ -58,6 +66,23 @@ fun ChatScreen(
                 .padding(16.dp)
         ) {
 
+            if (isOffline) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Text(
+                        text = "Offline mode. Cached messages are available and new messages will sync when internet returns.",
+                        modifier = Modifier.padding(12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
             if (state.loading) {
                 CircularProgressIndicator()
                 Spacer(modifier = Modifier.height(12.dp))
@@ -80,11 +105,14 @@ fun ChatScreen(
                                 },
                                 style = MaterialTheme.typography.labelSmall
                             )
+
                             Spacer(modifier = Modifier.height(4.dp))
+
                             Text(
                                 text = message.text,
                                 style = MaterialTheme.typography.bodyLarge
                             )
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End

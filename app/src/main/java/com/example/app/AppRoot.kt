@@ -17,11 +17,18 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.*
 import androidx.compose.ui.Modifier
 import com.example.app.ui.theme.AppTheme
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun AppRoot(vm: AuthViewModel = viewModel()) {
     val state = vm.state.collectAsState().value
     val user = state.user
+    val context = LocalContext.current
+    val connectivityObserver = remember { ConnectivityObserver(context) }
+    val connectionStatus by connectivityObserver.observe()
+        .collectAsState(initial = ConnectionStatus.Available)
 
     var currentScreen by remember { mutableStateOf("welcome") }
     var showSettings by remember { mutableStateOf(false) }
@@ -121,34 +128,47 @@ fun AppRoot(vm: AuthViewModel = viewModel()) {
                         }
                     }
                 ) { padding ->
-                    Box(Modifier.padding(padding)) {
-                        when (selectedTab) {
-                            "home" -> DashboardScreen(
-                                user = state.user,
-                                onNavigateToDeferralForm = { showDeferralForm = true },
-                                onNavigateToNotifications = { showNotifications = true }
-                            )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                    ) {
 
-                            "schedule" -> {
-                                when (user.role) {
-                                    "admin" -> AdminScheduleScreen()
-                                    "proctor" -> ProctorScheduleScreen(user)
-                                    else -> ScheduleScreen(user)
+                        // global offline banner
+                        if (connectionStatus == ConnectionStatus.Unavailable) {
+                            OfflineBanner()
+                        }
+
+                        Box(modifier = Modifier.weight(1f)) {
+                            when (selectedTab) {
+
+                                "home" -> DashboardScreen(
+                                    user = state.user,
+                                    onNavigateToDeferralForm = { showDeferralForm = true },
+                                    onNavigateToNotifications = { showNotifications = true }
+                                )
+
+                                "schedule" -> {
+                                    when (user.role) {
+                                        "admin" -> AdminScheduleScreen()
+                                        "proctor" -> ProctorScheduleScreen(user)
+                                        else -> ScheduleScreen(user)
+                                    }
                                 }
+
+                                "messages" -> MessageScreen(
+                                    currentUser = user,
+                                    onOpenChat = { conversationId, participants ->
+                                        openConversationId = conversationId
+                                        openChatParticipants = participants
+                                    }
+                                )
+
+                                "profile" -> ProfileScreen(
+                                    user = state.user,
+                                    onNavigateToSettings = { showSettings = true }
+                                )
                             }
-
-                            "messages" -> MessageScreen(
-                                currentUser = user,
-                                onOpenChat = { conversationId, participants ->
-                                    openConversationId = conversationId
-                                    openChatParticipants = participants
-                                }
-                            )
-
-                            "profile" -> ProfileScreen(
-                                user = state.user,
-                                onNavigateToSettings = { showSettings = true }
-                            )
                         }
                     }
                 }
