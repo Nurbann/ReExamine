@@ -24,7 +24,9 @@ class MessagingRepository(
         return UserProfile(
             uid = doc.getString("uid") ?: "",
             email = doc.getString("email") ?: "",
-            role = doc.getString("role") ?: "student"
+            role = doc.getString("role") ?: "student",
+            firstName = doc.getString("firstName") ?: "",
+            lastName = doc.getString("lastName") ?: ""
         )
     }
 
@@ -41,15 +43,30 @@ class MessagingRepository(
         val conversationRef = db.collection("conversations").document(conversationId)
         val messageRef = conversationRef.collection("messages").document()
 
+        val participantDisplayNames = mutableMapOf<String, String>()
+
+        participants.forEach { uid ->
+            val userSnap = db.collection("users").document(uid).get().await()
+
+            val firstName = userSnap.getString("firstName") ?: ""
+            val lastName = userSnap.getString("lastName") ?: ""
+            val email = userSnap.getString("email") ?: ""
+
+            participantDisplayNames[uid] = buildDisplayName(firstName, lastName, email)
+        }
+
+        val senderName = participantDisplayNames[currentUser.uid] ?: (currentUser.email ?: "User")
+
         val messageData = mapOf(
             "senderId" to currentUser.uid,
-            "senderName" to (currentUser.email ?: "Unknown User"),
+            "senderName" to senderName,
             "text" to trimmedText,
             "timestamp" to FieldValue.serverTimestamp()
         )
 
         val conversationData = mapOf(
             "participants" to participants,
+            "participantDisplayNames" to participantDisplayNames,
             "lastMessage" to trimmedText,
             "updatedAt" to FieldValue.serverTimestamp()
         )
@@ -58,8 +75,16 @@ class MessagingRepository(
             batch.set(messageRef, messageData)
             batch.set(conversationRef, conversationData, SetOptions.merge())
         }.await()
-    }
 
+        val recipientId = getRecipientId(currentUser.uid, participants)
+        if (recipientId != null) {
+            NotificationRepository.createNotification(
+                userId = recipientId,
+                title = "New message",
+                message = "$senderName: $trimmedText"
+            )
+        }
+    }
     fun listenForMessages(
         conversationId: String,
         onMessagesChanged: (List<Message>) -> Unit,
@@ -70,6 +95,7 @@ class MessagingRepository(
             .collection("messages")
             .orderBy("timestamp", Query.Direction.ASCENDING)
             .addSnapshotListener { snapshot, error ->
+
                 if (error != null) {
                     onError(error.message ?: "Failed to load messages")
                     return@addSnapshotListener
@@ -93,6 +119,7 @@ class MessagingRepository(
         onConversationsChanged: (List<ConversationPreview>) -> Unit,
         onError: (String) -> Unit
     ): ListenerRegistration {
+
         val currentUser = auth.currentUser ?: run {
             onError("User not signed in")
             return object : ListenerRegistration {
@@ -104,45 +131,47 @@ class MessagingRepository(
             .whereArrayContains("participants", currentUser.uid)
             .orderBy("updatedAt", Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
+
                 if (error != null) {
                     onError(error.message ?: "Failed to load conversations")
                     return@addSnapshotListener
                 }
 
-                val conversations = mutableListOf<ConversationPreview>()
-
-                snapshot?.documents?.forEach { doc ->
-                    val participants = doc.get("participants") as? List<String> ?: return@forEach
-                    val otherUserId =
-                        participants.firstOrNull { it != currentUser.uid } ?: return@forEach
-
-                    db.collection("users").document(otherUserId)
-                        .get()
-                        .addOnSuccessListener { userDoc ->
-                            val name = userDoc.getString("email") ?: "User"
-                            val role = userDoc.getString("role") ?: ""
-
-                            conversations.add(
-                                ConversationPreview(
-                                    id = doc.id,
-                                    sender = name,
-                                    snippet = doc.getString("lastMessage") ?: "",
-                                    time = "",
-                                    isUnread = false,
-                                    role = role
-                                )
-                            )
-
-                            onConversationsChanged(conversations)
-                        }
+                if (snapshot == null) {
+                    onConversationsChanged(emptyList())
+                    return@addSnapshotListener
                 }
+
+                val conversations = snapshot.documents.mapNotNull { doc ->
+                    val participants = doc.get("participants") as? List<*> ?: return@mapNotNull null
+                    val otherUserId = participants.firstOrNull { it != currentUser.uid } as? String
+                        ?: return@mapNotNull null
+
+                    val displayMap =
+                        doc.get("participantDisplayNames") as? Map<*, *> ?: emptyMap<String, String>()
+
+                    val otherUserDisplayName = displayMap[otherUserId] as? String ?: "User"
+
+                    ConversationPreview(
+                        id = doc.id,
+                        name = otherUserDisplayName,
+                        snippet = doc.getString("lastMessage") ?: "",
+                        time = "",
+                        isUnread = false,
+                        role = ""
+                    )
+                }
+
+                onConversationsChanged(conversations)
             }
     }
+
     private fun allowedRecipientRoles(role: String): List<String> {
         return when (role.lowercase()) {
             "student" -> listOf("faculty")
             "faculty" -> listOf("proctor", "student")
             "admin" -> listOf("faculty", "proctor")
+            "proctor" -> listOf("faculty", "proctor")
             else -> emptyList()
         }
     }
@@ -171,18 +200,55 @@ class MessagingRepository(
             UserProfile(
                 uid = uid,
                 email = doc.getString("email") ?: "",
-                role = doc.getString("role") ?: "student"
+                role = doc.getString("role") ?: "student",
+                firstName = doc.getString("firstName") ?: "",
+                lastName = doc.getString("lastName") ?: ""
             )
         }.sortedWith(compareBy<UserProfile> { it.role }.thenBy { it.email })
-    }
+
+
     }
 
-private fun allowedRecipientRoles(role: String): List<String> {
-    return when (role.lowercase()) {
-        "student" -> listOf("faculty")
-        "faculty" -> listOf("proctor")
-        "admin" -> listOf("faculty", "proctor")
-        else -> emptyList()
+    private fun buildDisplayName(
+        firstName: String,
+        lastName: String,
+        email: String
+    ): String {
+        val fullName = listOf(firstName, lastName)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+
+        if (fullName.isNotBlank()) return fullName
+
+        val trimmedEmail = email.substringBefore("@").trim()
+        if (trimmedEmail.isNotBlank()) return trimmedEmail
+
+        return "User"
+    }
+
+    private fun getRecipientId(
+        currentUserId: String,
+        participants: List<String>
+    ): String? {
+        return participants.firstOrNull { it != currentUserId }
+    }
+    suspend fun ensureConversationExists(
+        conversationId: String,
+        participants: List<String>
+    ) {
+        val conversationRef = db.collection("conversations").document(conversationId)
+        val snapshot = conversationRef.get().await()
+
+        if (!snapshot.exists()) {
+            conversationRef.set(
+                mapOf(
+                    "participants" to participants,
+                    "lastMessage" to "",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
+        }
     }
 }
 

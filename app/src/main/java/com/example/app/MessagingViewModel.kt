@@ -26,7 +26,8 @@ class MessagingViewModel(
     private var messageListener: ListenerRegistration? = null
 
     fun loadConversations() {
-        _state.value = _state.value.copy(loading = true, error = null)
+        // reset state cleanly
+        _state.value = MessagingUiState(loading = true)
 
         conversationsListener?.remove()
         conversationsListener = repo.listenForConversations(
@@ -47,7 +48,10 @@ class MessagingViewModel(
     }
 
     fun loadMessages(conversationId: String) {
-        _state.value = _state.value.copy(loading = true, error = null)
+        _state.value = _state.value.copy(
+            loading = true,
+            messages = emptyList()
+        )
 
         messageListener?.remove()
         messageListener = repo.listenForMessages(
@@ -86,31 +90,6 @@ class MessagingViewModel(
         }
     }
 
-    fun startConversationByEmail(
-        email: String,
-        currentUserUid: String,
-        onSuccess: (String, List<String>) -> Unit,
-        onError: (String) -> Unit
-    ) {
-        viewModelScope.launch {
-            try {
-                val otherUser = repo.findUserByEmail(email)
-                    ?: throw Exception("No user found with that email")
-
-                if (otherUser.uid == currentUserUid) {
-                    throw Exception("You cannot message yourself")
-                }
-
-                val conversationId = makeConversationId(currentUserUid, otherUser.uid)
-                val participants = listOf(currentUserUid, otherUser.uid)
-
-                onSuccess(conversationId, participants)
-            } catch (e: Exception) {
-                onError(e.message ?: "Failed to start conversation")
-            }
-        }
-    }
-
     fun loadAvailableRecipients(currentUser: UserProfile) {
         viewModelScope.launch {
             try {
@@ -127,7 +106,6 @@ class MessagingViewModel(
         }
     }
 
-    //strtconvo
     fun startConversationWithUser(
         currentUser: UserProfile,
         selectedUser: UserProfile,
@@ -154,5 +132,21 @@ class MessagingViewModel(
         super.onCleared()
         conversationsListener?.remove()
         messageListener?.remove()
+    }
+
+    fun ensureConversation(
+        conversationId: String,
+        participants: List<String>,
+        onDone: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            try {
+                repo.ensureConversationExists(conversationId, participants)
+                onDone()
+            } catch (e: Exception) {
+                onError(e.message ?: "Failed to create conversation")
+            }
+        }
     }
 }

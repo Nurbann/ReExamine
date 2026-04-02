@@ -29,10 +29,10 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         Log.d("FCM_TEST", "MESSAGE RECEIVED")
 
-        val title = remoteMessage.data["body"]
+        val title = remoteMessage.data["title"]
             ?: remoteMessage.notification?.title
             ?: "Notification"
-        val body = remoteMessage.data["title"]
+        val body = remoteMessage.data["body"]
             ?: remoteMessage.notification?.body
             ?: "You have a new message"
 

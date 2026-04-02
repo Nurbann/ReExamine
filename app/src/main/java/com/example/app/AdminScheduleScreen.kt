@@ -40,10 +40,12 @@ fun AdminScheduleScreen() {
     var selectedDate by remember { mutableStateOf(Calendar.getInstance()) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAssignProctorDialog by remember { mutableStateOf<RoomInfo?>(null) }
+    var showManageAllowedDates by remember { mutableStateOf(false) }
     
     // Track global availability for all sessions to show "No Proctors" warning
     var allProctorAvailability by remember { mutableStateOf<List<ProctorAvailability>>(emptyList()) }
     var proctorEmails by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var allowedDates by remember { mutableStateOf<List<String>>(emptyList()) }
 
     val isPreview = LocalInspectionMode.current
 
@@ -90,12 +92,24 @@ fun AdminScheduleScreen() {
                         doc.id to (doc.getString("email") ?: "Unknown")
                     } ?: emptyMap()
                 }
+
+            // Listen for allowed dates config
+            db.collection("config").document("schedule_settings")
+                .addSnapshotListener { snapshot, _ ->
+                    allowedDates = (snapshot?.get("allowedDates") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                }
         } else {
             val dateStr = DateUtils.formatDateForComparison(selectedDate.timeInMillis)
             sessions = listOf(
                 RoomInfo(id = "1", roomNumber = "A101", date = dateStr, startTime = "09:00", endTime = "11:00", capacity = 50),
                 RoomInfo(id = "2", roomNumber = "B202", date = dateStr, startTime = "13:00", endTime = "15:00", capacity = 30)
             )
+            allProctorAvailability = listOf(
+                ProctorAvailability(userId = "p1", userEmail = "proctor1@test.com", date = dateStr, startTime = "08:00", endTime = "12:00"),
+                ProctorAvailability(userId = "p2", userEmail = "proctor2@test.com", date = dateStr, startTime = "12:00", endTime = "16:00")
+            )
+            proctorEmails = mapOf("p1" to "proctor1@test.com", "p2" to "proctor2@test.com")
+            allowedDates = listOf(dateStr)
         }
     }
 
@@ -106,6 +120,7 @@ fun AdminScheduleScreen() {
     val selectedDateString = DateUtils.formatDateForComparison(selectedDate.timeInMillis)
     val sessionsForDay = sessions.filter { it.date == selectedDateString }
     val proctorsForDay = allProctorAvailability.filter { it.date == selectedDateString }
+    val isDateAllowed = allowedDates.isEmpty() || allowedDates.contains(selectedDateString)
 
     Scaffold(
         floatingActionButton = {
@@ -113,8 +128,9 @@ fun AdminScheduleScreen() {
                 onClick = { showCreateDialog = true },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text("Create Session") },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                containerColor = if (isDateAllowed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (isDateAllowed) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                expanded = isDateAllowed
             )
         }
     ) { padding ->
@@ -126,18 +142,38 @@ fun AdminScheduleScreen() {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header Section
-            Column {
-                Text(
-                    text = "Schedule",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "Manage global exam sessions",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.secondary
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Schedule",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Manage global exam sessions",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                
+                Button(
+                    onClick = { showManageAllowedDates = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ),
+                    shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Icon(Icons.Default.EditCalendar, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Set Available\nDates", style = MaterialTheme.typography.labelLarge)
+                }
             }
 
             // Integrated Calendar View
@@ -148,6 +184,27 @@ fun AdminScheduleScreen() {
                 onMonthChanged = { currentMonth = it },
                 scheduledDates = scheduledDates
             )
+
+            if (!isDateAllowed && allowedDates.isNotEmpty()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "New rooms cannot be created on this date.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
 
             // COMBINED LIST FOR SESSIONS AND PROCTORS
             LazyColumn(
@@ -212,10 +269,12 @@ fun AdminScheduleScreen() {
                             proctorEmails = proctorEmails,
                             hasAvailableProctors = hasAvailableProctors,
                             onRemove = {
-                                 FirebaseFirestore.getInstance()
-                                    .collection("rooms")
-                                    .document(session.id)
-                                    .delete()
+                                 if (!isPreview) {
+                                     FirebaseFirestore.getInstance()
+                                        .collection("rooms")
+                                        .document(session.id)
+                                        .delete()
+                                 }
                             },
                             onAssignProctor = { showAssignProctorDialog = session }
                         )
@@ -260,6 +319,22 @@ fun AdminScheduleScreen() {
         }
     }
 
+    if (showManageAllowedDates) {
+        ManageAllowedDatesDialog(
+            allowedDates = allowedDates,
+            onDismiss = { showManageAllowedDates = false },
+            onUpdate = { newList ->
+                if (!isPreview) {
+                    FirebaseFirestore.getInstance()
+                        .collection("config")
+                        .document("schedule_settings")
+                        .set(mapOf("allowedDates" to newList))
+                }
+                showManageAllowedDates = false
+            }
+        )
+    }
+
     val activeRoom = showAssignProctorDialog?.let { current ->
         sessions.find { it.id == current.id } ?: current
     }
@@ -288,42 +363,49 @@ fun AdminScheduleScreen() {
         AlertDialog(
             onDismissRequest = { showCreateDialog = false },
             confirmButton = {
-                val db = FirebaseFirestore.getInstance()
-                val collectionRef = db.collection("rooms")
+                val db = if (!isPreview) FirebaseFirestore.getInstance() else null
+                val collectionRef = db?.collection("rooms")
                 
                 Button(
                     onClick = {
-                        if (isBulk) {
-                            val dates = DateUtils.getDatesBetween(startDate, endDate)
-                            val batch = db.batch()
-                            dates.forEach { dateStr ->
-                                val docRef = collectionRef.document()
-                                batch.set(docRef, hashMapOf(
-                                    "roomNumber" to room,
-                                    "date" to dateStr,
-                                    "startTime" to startTime,
-                                    "endTime" to endTime,
-                                    "capacity" to (capacity.toIntOrNull() ?: 0),
-                                    "assignedProctorIds" to emptyList<String>(),
-                                    "studentCount" to 0
-                                ))
+                        if (!isPreview) {
+                            if (isBulk) {
+                                val dates = DateUtils.getDatesBetween(startDate, endDate)
+                                val batch = db!!.batch()
+                                dates.forEach { dateStr ->
+                                    // Check if date is allowed
+                                    if (allowedDates.isEmpty() || allowedDates.contains(dateStr)) {
+                                        val docRef = collectionRef!!.document()
+                                        batch.set(docRef, hashMapOf(
+                                            "roomNumber" to room,
+                                            "date" to dateStr,
+                                            "startTime" to startTime,
+                                            "endTime" to endTime,
+                                            "capacity" to (capacity.toIntOrNull() ?: 0),
+                                            "assignedProctorIds" to emptyList<String>(),
+                                            "studentCount" to 0
+                                        ))
+                                    }
+                                }
+                                batch.commit()
+                            } else {
+                                val dateString = DateUtils.formatDateForComparison(startDate)
+                                if (allowedDates.isEmpty() || allowedDates.contains(dateString)) {
+                                    collectionRef!!.add(hashMapOf(
+                                        "roomNumber" to room,
+                                        "date" to dateString,
+                                        "startTime" to startTime,
+                                        "endTime" to endTime,
+                                        "capacity" to (capacity.toIntOrNull() ?: 0),
+                                        "assignedProctorIds" to emptyList<String>(),
+                                        "studentCount" to 0
+                                    ))
+                                }
                             }
-                            batch.commit()
-                        } else {
-                            val dateString = DateUtils.formatDateForComparison(startDate)
-                            collectionRef.add(hashMapOf(
-                                "roomNumber" to room,
-                                "date" to dateString,
-                                "startTime" to startTime,
-                                "endTime" to endTime,
-                                "capacity" to (capacity.toIntOrNull() ?: 0),
-                                "assignedProctorIds" to emptyList<String>(),
-                                "studentCount" to 0
-                            ))
                         }
                         showCreateDialog = false
                     },
-                    enabled = room.isNotBlank() && startTime.isNotBlank() && endTime.isNotBlank() && (!isBulk || startDate <= endDate)
+                    enabled = room.isNotBlank() && startTime.isNotBlank() && endTime.isNotBlank() && (!isBulk || startDate <= endDate) && (isBulk || isDateAllowed)
                 ) { Text("Create") }
             },
             dismissButton = {
@@ -333,6 +415,14 @@ fun AdminScheduleScreen() {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     
+                    if (!isDateAllowed && !isBulk) {
+                        Text(
+                            "This date is not in the allowed list for new sessions.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = isBulk, onCheckedChange = { isBulk = it })
                         Text("Apply to multiple days", style = MaterialTheme.typography.bodyMedium)
@@ -353,6 +443,7 @@ fun AdminScheduleScreen() {
                                 }
                             }
                         }
+                        Text("Note: Sessions will only be created on allowed dates within this range.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                     } else {
                         val dayFormat = java.text.SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
                         Text("Date: ${dayFormat.format(Date(startDate))}", fontWeight = FontWeight.Medium)
@@ -395,6 +486,82 @@ fun AdminScheduleScreen() {
 }
 
 /**
+ * Dialog to manage the list of dates where rooms can be created.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ManageAllowedDatesDialog(
+    allowedDates: List<String>,
+    onDismiss: () -> Unit,
+    onUpdate: (List<String>) -> Unit
+) {
+    var dates by remember { mutableStateOf(allowedDates) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Manage Allowed Dates") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Only on these dates can new rooms be created. If empty, all dates are allowed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                
+                Button(
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add Allowed Date")
+                }
+
+                LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
+                    items(dates) { date ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(date)
+                            IconButton(onClick = { dates = dates - date }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Remove", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onUpdate(dates) }) { Text("Save Changes") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+
+    if (showDatePicker) {
+        val state = rememberDatePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let {
+                        val dateStr = DateUtils.formatDateForComparison(it)
+                        if (!dates.contains(dateStr)) {
+                            dates = dates + dateStr
+                        }
+                    }
+                    showDatePicker = false
+                }) { Text("OK") }
+            }
+        ) { DatePicker(state = state) }
+    }
+}
+
+/**
  * Dialog to assign multiple available proctors to a room.
  */
 @Composable
@@ -404,6 +571,7 @@ fun AssignProctorDialog(
     allProctorAvailability: List<ProctorAvailability>,
     onDismiss: () -> Unit
 ) {
+    val isPreview = LocalInspectionMode.current
     val availableProctors = remember(room.id, allProctorAvailability) {
         allProctorAvailability.filter { proctor ->
             proctor.date == room.date && DateUtils.isOverlapping(
@@ -429,23 +597,25 @@ fun AssignProctorDialog(
                         
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable {
-                                val db = FirebaseFirestore.getInstance()
-                                val newlyAssigned = !isAssigned
-                                val newIds = if (isAssigned) {
-                                    room.assignedProctorIds.filter { it != proctor.userId }
-                                } else {
-                                    room.assignedProctorIds + proctor.userId
-                                }
-                                db.collection("rooms").document(room.id).update("assignedProctorIds", newIds)
-                                    .addOnSuccessListener {
-                                        if (newlyAssigned) {
-                                            NotificationRepository.createNotification(
-                                                userId = proctor.userId,
-                                                title = "New Room Assignment",
-                                                message = "You have been assigned to Room ${room.roomNumber} on ${room.date} at ${room.startTime}."
-                                            )
-                                        }
+                                if (!isPreview) {
+                                    val db = FirebaseFirestore.getInstance()
+                                    val newlyAssigned = !isAssigned
+                                    val newIds = if (isAssigned) {
+                                        room.assignedProctorIds.filter { it != proctor.userId }
+                                    } else {
+                                        room.assignedProctorIds + proctor.userId
                                     }
+                                    db.collection("rooms").document(room.id).update("assignedProctorIds", newIds)
+                                        .addOnSuccessListener {
+                                            if (newlyAssigned) {
+                                                NotificationRepository.createNotification(
+                                                    userId = proctor.userId,
+                                                    title = "New Room Assignment",
+                                                    message = "You have been assigned to Room ${room.roomNumber} on ${room.date} at ${room.startTime}."
+                                                )
+                                            }
+                                        }
+                                }
                             }.padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -622,5 +792,13 @@ fun ProctorAvailabilityCard(
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun AdminScheduleScreenPreview() {
+    AppTheme {
+        AdminScheduleScreen()
     }
 }
