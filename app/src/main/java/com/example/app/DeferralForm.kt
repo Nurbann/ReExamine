@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.sp
 import com.example.app.ui.theme.AppTheme
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.storage.FirebaseStorage
 import com.example.app.utils.NotificationHelper
+import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -247,32 +249,22 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
 
                     // --- Request Details Section ---
                     FormSection(title = "Request Details", icon = Icons.Default.Description) {
-                        OutlinedTextField(
-                            value = requestedDate,
-                            onValueChange = { },
-                            label = { Text("Preferred Exam Session") },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = { showRoomPicker = true }
-                                ),
-                            leadingIcon = { Icon(Icons.Default.AccessTime, contentDescription = null) },
-                            readOnly = true,
-                            enabled = false,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                disabledBorderColor = MaterialTheme.colorScheme.outline,
-                                disabledLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            trailingIcon = {
-                                Icon(Icons.Default.ArrowDropDown, contentDescription = "Select Session")
-                            }
-                        )
+                        OutlinedButton(
+                            onClick = { showRoomPicker = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = if (requestedDate.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        ) {
+                            Icon(if (requestedDate.isNotBlank()) Icons.Default.EventAvailable else Icons.Default.AccessTime, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (requestedDate.isBlank()) "Select Preferred Exam Session" else requestedDate,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
                             value = reason,
@@ -306,61 +298,102 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                         onClick = {
                             val user = FirebaseAuth.getInstance().currentUser ?: return@Button
                             val db = FirebaseFirestore.getInstance()
+                            val storage = FirebaseStorage.getInstance()
+
                             isSubmitting = true
 
-                            val request = hashMapOf(
-                                "userId" to user.uid,
-                                "studentId" to studentId,
-                                "firstName" to firstName,
-                                "lastName" to lastName,
-                                "class" to courseClass,
-                                "section" to section,
-                                "professorEmail" to professorEmail,
-                                "requestedDate" to requestedDate,
-                                "reason" to reason,
-                                "fileName" to uploadedFileName,
-                                "status" to "pending",
-                                "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp()
-                            )
+                            fun saveRequest(fileUrl: String? = null) {
+                                val request = hashMapOf(
+                                    "userId" to user.uid,
+                                    "studentId" to studentId,
+                                    "studentEmail" to (user.email ?: ""),
+                                    "firstName" to firstName,
+                                    "lastName" to lastName,
+                                    "class" to courseClass, // keep your teammate's naming
+                                    "section" to section,
+                                    "professorEmail" to professorEmail,
+                                    "requestedDate" to requestedDate,
+                                    "reason" to reason,
+                                    "fileName" to uploadedFileName,
+                                    "fileUrl" to fileUrl,
+                                    "status" to "pending",
+                                    "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                                )
 
-                            db.collection("deferralRequests")
-                                .add(request)
-                                .addOnSuccessListener {
-                                    NotificationRepository.createNotification(
-                                        user.uid,
-                                        "Deferral Request Submitted",
-                                        "Your request for $courseClass has been received."
-                                    )
+                                db.collection("deferralRequests")
+                                    .add(request)
+                                    .addOnSuccessListener {
 
-                                    //  Notify FACULTY
-
-                                    val db = FirebaseFirestore.getInstance()
-                                    db.collection("users")
-
-                                        .whereEqualTo("email", professorEmail) //  make sure this exists
-                                        .get()
-                                        .addOnSuccessListener { result ->
-                                            val facultyId = result.documents.firstOrNull()?.id
-                                            if (facultyId != null) {
-
-                                                NotificationHelper.sendNotification(
-                                                   userId = facultyId,
-                                                    title = "New Deferral Request",
-                                                    message = "A new request for $courseClass section $section has been submitted."
-
-
-                                                )
-
+// ✅ Student in-app notification (respect toggle)
+                                        db.collection("users").document(user.uid).get()
+                                            .addOnSuccessListener { doc ->
+                                                val inAppOn = doc.getBoolean("inAppNotifications") == true
+                                                if (inAppOn) {
+                                                    NotificationRepository.createNotification(
+                                                        user.uid,
+                                                        "Deferral Request Submitted",
+                                                        "Your request for $courseClass has been received."
+                                                    )
+                                                }
                                             }
 
+// ✅ Notify faculty (respect THEIR toggles)
+                                        db.collection("users")
+                                            .whereEqualTo("email", professorEmail)
+                                            .get()
+                                            .addOnSuccessListener { result ->
+                                                val facultyDoc = result.documents.firstOrNull() ?: return@addOnSuccessListener
+                                                val facultyId = facultyDoc.id
+
+                                                val inAppOn = facultyDoc.getBoolean("inAppNotifications") == true
+                                                val pushOn = facultyDoc.getBoolean("pushNotifications") == true
+
+                                                if (inAppOn) {
+                                                    NotificationRepository.createNotification(
+                                                        facultyId,
+                                                        "New Deferral Request",
+                                                        "A new request for $courseClass section $section has been submitted."
+                                                    )
+                                                }
+
+                                                if (pushOn) {
+                                                    NotificationHelper.sendNotification(
+                                                        userId = facultyId,
+                                                        title = "New Deferral Request",
+                                                        message = "A new request for $courseClass section $section has been submitted.",
+                                                        type = "DEFERRAL_SUBMITTED"
+                                                    )
+                                                }
+                                            }
+
+                                        isSubmitting = false
+                                        submitted = true
+                                    }
+                                    .addOnFailureListener { e ->
+                                        isSubmitting = false
+                                        Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_LONG).show()
+                                    }
+                            }
+
+                             // 📂 Upload file if exists
+                            if (selectedUri != null) {
+                                val fileRef = storage.reference.child(
+                                    "deferrals/${user.uid}/${UUID.randomUUID()}_$uploadedFileName"
+                                )
+
+                                fileRef.putFile(selectedUri!!)
+                                    .addOnSuccessListener {
+                                        fileRef.downloadUrl.addOnSuccessListener { uri ->
+                                            saveRequest(uri.toString())
                                         }
-                                    isSubmitting = false
-                                    submitted = true
-                                }
-                                .addOnFailureListener { e ->
-                                    isSubmitting = false
-                                    Toast.makeText(context, "Failed to submit: ${e.message}", Toast.LENGTH_LONG).show()
-                                }
+                                    }
+                                    .addOnFailureListener { e ->
+                                        isSubmitting = false
+                                        Toast.makeText(context, "Upload failed: ${e.message}", Toast.LENGTH_LONG).show()
+                                    }
+                            } else {
+                                saveRequest()
+                            }
                         },
                         modifier = Modifier
                             .fillMaxWidth()

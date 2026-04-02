@@ -11,7 +11,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalContext
-
+import android.os.Handler
+import android.os.Looper
 
 
 class MainActivity : ComponentActivity() {
@@ -19,16 +20,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED
-            ) {
-                requestPermissions(
-                    arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
-                    1
-                )
+        Handler(Looper.getMainLooper()).postDelayed({
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED
+                ) {
+                    requestPermissions(
+                        arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                        1
+                    )
+                }
             }
-        }
+
+        }, 1500)
 
         FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->

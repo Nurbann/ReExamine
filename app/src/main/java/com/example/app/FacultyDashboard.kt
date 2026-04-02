@@ -15,6 +15,20 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.app.ui.theme.AppTheme
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+
+// REQUIRED for toggle checking
+suspend fun getStudentNotificationPrefs(userId: String): Triple<Boolean, Boolean, Boolean> {
+    val db = FirebaseFirestore.getInstance()
+    val doc = db.collection("users").document(userId).get().await()
+    val inAppON = doc.getBoolean("inAppNotifications") == true
+    val pushON = doc.getBoolean("pushNotifications") == true
+    val emailON = doc.getBoolean("emailNotifications") == true
+    return Triple(inAppON, pushON, emailON)
+}
 
 @Composable
 fun FacultyDashboard(
@@ -35,7 +49,6 @@ fun FacultyDashboard(
         if (!isPreview) {
             val db = FirebaseFirestore.getInstance()
 
-            // Notifications count
             db.collection("Notifications")
                 .whereEqualTo("userId", user.uid)
                 .whereEqualTo("read", false)
@@ -43,7 +56,6 @@ fun FacultyDashboard(
                     unreadCount = snapshot?.size() ?: 0
                 }
 
-            // Requests
             db.collection("deferralRequests")
                 .whereEqualTo("professorEmail", user.email)
                 .addSnapshotListener { snapshot, _ ->
@@ -56,7 +68,6 @@ fun FacultyDashboard(
                     scheduledExams = all.filter { it.status == "scheduled" }
                 }
 
-            // Rooms
             db.collection("rooms")
                 .addSnapshotListener { snapshot, _ ->
                     availableRooms = snapshot?.documents?.mapNotNull { doc ->
@@ -73,22 +84,15 @@ fun FacultyDashboard(
                     } ?: emptyList()
                 }
         } else {
-            // Mock data for preview
             unreadCount = 3
             requestsForReview = listOf(
-                DeferralRequest(id = "1", firstName = "John", lastName = "Doe", course = "CMPT 395", status = "pending", reason = "Medical documentation provided"),
-                DeferralRequest(id = "2", firstName = "Jane", lastName = "Smith", course = "CMPT 306", status = "pending", reason = "Family emergency")
-            )
-            acceptedRequests = listOf(
-                DeferralRequest(id = "3", firstName = "Alice", lastName = "Wong", course = "CMPT 201", status = "accepted")
-            )
-            scheduledExams = listOf(
-                DeferralRequest(id = "4", firstName = "Bob", lastName = "Ross", course = "ART 101", status = "scheduled", roomNumber = "A101", scheduledDate = "Dec 12, 2023", startTime = "09:00", endTime = "11:00")
+                DeferralRequest(id = "1", firstName = "John", lastName = "Doe", course = "CMPT 395", status = "pending"),
+                DeferralRequest(id = "2", firstName = "Jane", lastName = "Smith", course = "CMPT 306", status = "pending")
             )
         }
     }
 
-    // Booking dialog
+    // ================= BOOKING =================
     selectedRequestForBooking?.let { request ->
         BookExamDialog(
             request = request,
@@ -110,16 +114,31 @@ fun FacultyDashboard(
                         )
                     )
                     .addOnSuccessListener {
-                        // SEND NOTIFICATION
-                        NotificationHelper.sendNotification(
-                            userId = request.userId,
-                            title = "Exam Scheduled",
-                            message = "Your ${request.course} exam has been scheduled.",
-                            type = "EXAM_SCHEDULED"
-                        )
+
+                        // NEW (does NOT remove teammate logic, just wraps it properly)
+                        CoroutineScope(Dispatchers.IO).launch {
+                            val (inAppON, pushON, _) = getStudentNotificationPrefs(request.userId)
+
+                            if (inAppON) {
+                                NotificationRepository.createNotification(
+                                    request.userId,
+                                    "Exam Scheduled",
+                                    "Your ${request.course} exam has been scheduled."
+                                )
+                            }
+
+                            if (pushON) {
+                                NotificationHelper.sendNotification(
+                                    userId = request.userId,
+                                    title = "Exam Scheduled",
+                                    message = "Your ${request.course} exam has been scheduled.",
+                                    type = "EXAM_SCHEDULED"
+                                )
+                            }
+                        }
                     }
 
-                // Update room capacity
+                // UNCHANGED teammate logic
                 db.collection("rooms").document(roomId).get()
                     .addOnSuccessListener { doc ->
                         val currentCap = doc.getLong("capacity")?.toInt() ?: 0
@@ -149,7 +168,6 @@ fun FacultyDashboard(
                 DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications)
             }
 
-            // Requests
             item {
                 Text("Requests for Review", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
@@ -162,7 +180,6 @@ fun FacultyDashboard(
                         request = request,
                         showStudent = true,
 
-                        // ACCEPT
                         onAccept = {
                             val db = FirebaseFirestore.getInstance()
 
@@ -171,16 +188,29 @@ fun FacultyDashboard(
                                 .update("status", "accepted")
                                 .addOnSuccessListener {
 
-                                    NotificationHelper.sendNotification(
-                                        userId = request.userId,
-                                        title = "Deferral Approved",
-                                        message = "Your request for ${request.course} has been approved.",
-                                        type = "DEFERRAL_APPROVED"
-                                    )
+                                    CoroutineScope(Dispatchers.IO).launch {
+                                        val (inAppON, pushON, _) = getStudentNotificationPrefs(request.userId)
+
+                                        if (inAppON) {
+                                            NotificationRepository.createNotification(
+                                                request.userId,
+                                                "Deferral Approved",
+                                                "Your request for ${request.course} has been approved."
+                                            )
+                                        }
+
+                                        if (pushON) {
+                                            NotificationHelper.sendNotification(
+                                                userId = request.userId,
+                                                title = "Deferral Approved",
+                                                message = "Your request for ${request.course} has been approved.",
+                                                type = "DEFERRAL_APPROVED"
+                                            )
+                                        }
+                                    }
                                 }
                         },
 
-                        // REJECT
                         onDeny = {
                             val db = FirebaseFirestore.getInstance()
 
@@ -189,19 +219,32 @@ fun FacultyDashboard(
                                 .update("status", "denied")
                                 .addOnSuccessListener {
 
-                                    NotificationHelper.sendNotification(
-                                        userId = request.userId,
-                                        title = "Deferral Rejected",
-                                        message = "Your request for ${request.course} was rejected.",
-                                        type = "DEFERRAL_REJECTED"
-                                    )
+                                    CoroutineScope(Dispatchers.IO).launch {
+                                        val (inAppON, pushON, _) = getStudentNotificationPrefs(request.userId)
+
+                                        if (inAppON) {
+                                            NotificationRepository.createNotification(
+                                                request.userId,
+                                                "Deferral Rejected",
+                                                "Your request for ${request.course} was rejected."
+                                            )
+                                        }
+
+                                        if (pushON) {
+                                            NotificationHelper.sendNotification(
+                                                userId = request.userId,
+                                                title = "Deferral Rejected",
+                                                message = "Your request for ${request.course} was rejected.",
+                                                type = "DEFERRAL_REJECTED"
+                                            )
+                                        }
+                                    }
                                 }
                         }
                     )
                 }
             }
 
-            // Accepted
             item {
                 Text("Accepted (Awaiting Booking)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
@@ -218,7 +261,6 @@ fun FacultyDashboard(
                 }
             }
 
-            // Scheduled
             item {
                 Text("Scheduled & Booked Exams", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
