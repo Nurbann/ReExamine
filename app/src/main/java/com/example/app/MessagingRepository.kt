@@ -171,6 +171,7 @@ class MessagingRepository(
             "student" -> listOf("faculty")
             "faculty" -> listOf("proctor", "student")
             "admin" -> listOf("faculty", "proctor")
+            "proctor" -> listOf("faculty", "proctor")
             else -> emptyList()
         }
     }
@@ -231,4 +232,23 @@ class MessagingRepository(
     ): String? {
         return participants.firstOrNull { it != currentUserId }
     }
+    suspend fun ensureConversationExists(
+        conversationId: String,
+        participants: List<String>
+    ) {
+        val conversationRef = db.collection("conversations").document(conversationId)
+        val snapshot = conversationRef.get().await()
+
+        if (!snapshot.exists()) {
+            conversationRef.set(
+                mapOf(
+                    "participants" to participants,
+                    "lastMessage" to "",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
+        }
+    }
 }
+

@@ -133,4 +133,20 @@ class MessagingViewModel(
         conversationsListener?.remove()
         messageListener?.remove()
     }
+
+    fun ensureConversation(
+        conversationId: String,
+        participants: List<String>,
+        onDone: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            try {
+                repo.ensureConversationExists(conversationId, participants)
+                onDone()
+            } catch (e: Exception) {
+                onError(e.message ?: "Failed to create conversation")
+            }
+        }
+    }
 }

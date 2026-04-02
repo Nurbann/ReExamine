@@ -220,10 +220,16 @@ fun MessageScreen(
                             currentUser = currentUser,
                             selectedUser = recipient,
                             onSuccess = { conversationId, participants ->
-                                showDialog = false
-                                selectedRecipient = null
-                                recipientMenuExpanded = false
-                                onOpenChat(conversationId, participants)
+                                messagingViewModel.ensureConversation(
+                                    conversationId = conversationId,
+                                    participants = participants,
+                                    onDone = {
+                                        showDialog = false
+                                        selectedRecipient = null
+                                        recipientMenuExpanded = false
+                                        onOpenChat(conversationId, participants)
+                                    }
+                                )
                             },
                             onError = { }
                         )
