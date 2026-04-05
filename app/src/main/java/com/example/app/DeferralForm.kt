@@ -302,14 +302,14 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
 
                             isSubmitting = true
 
-                            fun saveRequest(fileUrl: String? = null) {
+                            fun submitRequest(fileUrl: String? = null) {
                                 val request = hashMapOf(
                                     "userId" to user.uid,
                                     "studentId" to studentId,
                                     "studentEmail" to (user.email ?: ""),
                                     "firstName" to firstName,
                                     "lastName" to lastName,
-                                    "class" to courseClass, // keep your teammate's naming
+                                    "class" to courseClass,
                                     "section" to section,
                                     "professorEmail" to professorEmail,
                                     "requestedDate" to requestedDate,
@@ -371,20 +371,17 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                                     }
                                     .addOnFailureListener { e ->
                                         isSubmitting = false
-                                        Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "Failed to submit request: ${e.message}", Toast.LENGTH_LONG).show()
                                     }
                             }
 
                              // 📂 Upload file if exists
                             if (selectedUri != null) {
-                                val fileRef = storage.reference.child(
-                                    "deferrals/${user.uid}/${UUID.randomUUID()}_$uploadedFileName"
-                                )
-
+                                val fileRef = storage.reference.child("deferrals/${user.uid}/${UUID.randomUUID()}_$uploadedFileName")
                                 fileRef.putFile(selectedUri!!)
                                     .addOnSuccessListener {
                                         fileRef.downloadUrl.addOnSuccessListener { uri ->
-                                            saveRequest(uri.toString())
+                                            submitRequest(uri.toString())
                                         }
                                     }
                                     .addOnFailureListener { e ->
@@ -392,7 +389,7 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                                         Toast.makeText(context, "Upload failed: ${e.message}", Toast.LENGTH_LONG).show()
                                     }
                             } else {
-                                saveRequest()
+                                submitRequest()
                             }
                         },
                         modifier = Modifier
