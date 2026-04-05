@@ -28,16 +28,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-// REQUIRED for toggle checking
-suspend fun getStudentNotificationPrefs(userId: String): Triple<Boolean, Boolean, Boolean> {
-    val db = FirebaseFirestore.getInstance()
-    val doc = db.collection("users").document(userId).get().await()
-    val inAppON = doc.getBoolean("inAppNotifications") == true
-    val pushON = doc.getBoolean("pushNotifications") == true
-    val emailON = doc.getBoolean("emailNotifications") == true
-    return Triple(inAppON, pushON, emailON)
-}
-
 @Composable
 fun FacultyDashboard(
     user: UserProfile,
@@ -52,6 +42,7 @@ fun FacultyDashboard(
 
     val context = LocalContext.current
     val isPreview = LocalInspectionMode.current
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(user.email) {
         if (!isPreview) {
@@ -138,13 +129,15 @@ fun FacultyDashboard(
                         .document(request.id)
                         .update(updates)
                         .addOnSuccessListener {
-                            // SEND NOTIFICATION
-                            NotificationHelper.sendNotification(
-                                userId = request.userId,
-                                title = "Exam Scheduled",
-                                message = "Your ${request.course} exam has been scheduled in Room $roomNum.",
-                                type = "EXAM_SCHEDULED"
-                            )
+                            // ✅ Integrated Notification (respects settings)
+                            scope.launch {
+                                NotificationRepository.sendNotification(
+                                    userId = request.userId,
+                                    title = "Exam Scheduled",
+                                    message = "Your ${request.course} exam has been scheduled in Room $roomNum.",
+                                    type = "EXAM_SCHEDULED"
+                                )
+                            }
 
                             // Update room capacity
                             db.collection("rooms").document(roomId).get()
@@ -165,7 +158,6 @@ fun FacultyDashboard(
                 }
 
                 if (fileUri != null) {
-                    // Try using current user ID from Auth directly if UserProfile uid is causing issues
                     val currentUid = FirebaseAuth.getInstance().currentUser?.uid ?: user.uid
                     val fileRef = storage.reference.child("exams/$currentUid/${UUID.randomUUID()}_$fileName")
                     fileRef.putFile(fileUri)
@@ -200,7 +192,6 @@ fun FacultyDashboard(
                 DashboardHeader("ReExamine", unreadCount, onNavigateToNotifications)
             }
 
-            // Requests
             item {
                 Text("Requests for Review", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
@@ -212,66 +203,35 @@ fun FacultyDashboard(
                     DeferralRequestItem(
                         request = request,
                         showStudent = true,
-
-                        // ACCEPT
                         onAccept = {
                             val db = FirebaseFirestore.getInstance()
-
                             db.collection("deferralRequests")
                                 .document(request.id)
                                 .update("status", "accepted")
                                 .addOnSuccessListener {
-
-                                    CoroutineScope(Dispatchers.IO).launch {
-                                        val (inAppON, pushON, _) = getStudentNotificationPrefs(request.userId)
-
-                                        if (inAppON) {
-                                            NotificationRepository.createNotification(
-                                                request.userId,
-                                                "Deferral Approved",
-                                                "Your request for ${request.course} has been approved."
-                                            )
-                                        }
-
-                                        if (pushON) {
-                                            NotificationHelper.sendNotification(
-                                                userId = request.userId,
-                                                title = "Deferral Approved",
-                                                message = "Your request for ${request.course} has been approved.",
-                                                type = "DEFERRAL_APPROVED"
-                                            )
-                                        }
+                                    scope.launch {
+                                        NotificationRepository.sendNotification(
+                                            request.userId,
+                                            "Deferral Approved",
+                                            "Your request for ${request.course} has been approved.",
+                                            type = "DEFERRAL_APPROVED"
+                                        )
                                     }
                                 }
                         },
-
                         onDeny = {
                             val db = FirebaseFirestore.getInstance()
-
                             db.collection("deferralRequests")
                                 .document(request.id)
                                 .update("status", "denied")
                                 .addOnSuccessListener {
-
-                                    CoroutineScope(Dispatchers.IO).launch {
-                                        val (inAppON, pushON, _) = getStudentNotificationPrefs(request.userId)
-
-                                        if (inAppON) {
-                                            NotificationRepository.createNotification(
-                                                request.userId,
-                                                "Deferral Rejected",
-                                                "Your request for ${request.course} was rejected."
-                                            )
-                                        }
-
-                                        if (pushON) {
-                                            NotificationHelper.sendNotification(
-                                                userId = request.userId,
-                                                title = "Deferral Rejected",
-                                                message = "Your request for ${request.course} was rejected.",
-                                                type = "DEFERRAL_REJECTED"
-                                            )
-                                        }
+                                    scope.launch {
+                                        NotificationRepository.sendNotification(
+                                            request.userId,
+                                            "Deferral Rejected",
+                                            "Your request for ${request.course} was rejected.",
+                                            type = "DEFERRAL_REJECTED"
+                                        )
                                     }
                                 }
                         }
@@ -279,7 +239,6 @@ fun FacultyDashboard(
                 }
             }
 
-            // Accepted
             item {
                 Text("Accepted (Awaiting Booking)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
@@ -296,7 +255,6 @@ fun FacultyDashboard(
                 }
             }
 
-            // Scheduled
             item {
                 Text("Scheduled & Booked Exams", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }

@@ -608,10 +608,12 @@ fun AssignProctorDialog(
                                     db.collection("rooms").document(room.id).update("assignedProctorIds", newIds)
                                         .addOnSuccessListener {
                                             if (newlyAssigned) {
-                                                NotificationRepository.createNotification(
+                                                // ✅ Integrated Notification (respects settings)
+                                                NotificationRepository.sendNotification(
                                                     userId = proctor.userId,
                                                     title = "New Room Assignment",
-                                                    message = "You have been assigned to Room ${room.roomNumber} on ${room.date} at ${room.startTime}."
+                                                    message = "You have been assigned to Room ${room.roomNumber} on ${room.date} at ${room.startTime}.",
+                                                    type = "ASSIGNMENT_NEW"
                                                 )
                                             }
                                         }

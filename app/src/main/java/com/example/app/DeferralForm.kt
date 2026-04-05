@@ -75,7 +75,7 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                 }
             }
 
-        // Fetch available rooms - Using manual mapping to avoid common Firebase Int/Long deserialization crashes
+        // Fetch available rooms
         db.collection("rooms")
             .get()
             .addOnSuccessListener { snapshot ->
@@ -323,21 +323,15 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                                 db.collection("deferralRequests")
                                     .add(request)
                                     .addOnSuccessListener {
+                                        // ✅ Notify Student (respects settings)
+                                        NotificationRepository.sendNotification(
+                                            user.uid,
+                                            "Deferral Request Submitted",
+                                            "Your request for $courseClass has been received.",
+                                            type = "DEFERRAL_SUBMITTED"
+                                        )
 
-// ✅ Student in-app notification (respect toggle)
-                                        db.collection("users").document(user.uid).get()
-                                            .addOnSuccessListener { doc ->
-                                                val inAppOn = doc.getBoolean("inAppNotifications") == true
-                                                if (inAppOn) {
-                                                    NotificationRepository.createNotification(
-                                                        user.uid,
-                                                        "Deferral Request Submitted",
-                                                        "Your request for $courseClass has been received."
-                                                    )
-                                                }
-                                            }
-
-// ✅ Notify faculty (respect THEIR toggles)
+                                        // ✅ Notify Faculty (respects settings)
                                         db.collection("users")
                                             .whereEqualTo("email", professorEmail)
                                             .get()
@@ -345,25 +339,12 @@ fun DeferralForm(onNavigateBack: () -> Unit) {
                                                 val facultyDoc = result.documents.firstOrNull() ?: return@addOnSuccessListener
                                                 val facultyId = facultyDoc.id
 
-                                                val inAppOn = facultyDoc.getBoolean("inAppNotifications") == true
-                                                val pushOn = facultyDoc.getBoolean("pushNotifications") == true
-
-                                                if (inAppOn) {
-                                                    NotificationRepository.createNotification(
-                                                        facultyId,
-                                                        "New Deferral Request",
-                                                        "A new request for $courseClass section $section has been submitted."
-                                                    )
-                                                }
-
-                                                if (pushOn) {
-                                                    NotificationHelper.sendNotification(
-                                                        userId = facultyId,
-                                                        title = "New Deferral Request",
-                                                        message = "A new request for $courseClass section $section has been submitted.",
-                                                        type = "DEFERRAL_SUBMITTED"
-                                                    )
-                                                }
+                                                NotificationRepository.sendNotification(
+                                                    facultyId,
+                                                    "New Deferral Request",
+                                                    "A new request for $courseClass section $section has been submitted.",
+                                                    type = "NEW_DEFERRAL_REQUEST"
+                                                )
                                             }
 
                                         isSubmitting = false

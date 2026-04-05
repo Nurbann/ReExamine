@@ -78,10 +78,12 @@ class MessagingRepository(
 
         val recipientId = getRecipientId(currentUser.uid, participants)
         if (recipientId != null) {
-            NotificationRepository.createNotification(
+            // ✅ Integrated Notification (respects settings)
+            NotificationRepository.sendNotification(
                 userId = recipientId,
                 title = "New message",
-                message = "$senderName: $trimmedText"
+                message = "$senderName: $trimmedText",
+                type = "CHAT_MESSAGE"
             )
         }
     }
@@ -251,4 +253,3 @@ class MessagingRepository(
         }
     }
 }
-
